@@ -75,7 +75,7 @@ func (d *keysDataSource) Read(ctx context.Context, _ datasource.ReadRequest, res
 	elems := make([]attr.Value, 0, len(keys))
 	for _, k := range keys {
 		obj, d := types.ObjectValue(attrTypes, map[string]attr.Value{
-			"access_key_id": types.StringValue(k.AccessKeyID),
+			"access_key_id": types.StringValue(k.ID),
 			"name":          types.StringValue(k.Name),
 			"expired":       types.BoolValue(k.Expired),
 		})

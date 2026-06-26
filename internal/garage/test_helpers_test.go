@@ -70,8 +70,8 @@ func keyCRUDListHandler(t *testing.T, keyInfo *garage.KeyInfo) http.HandlerFunc 
 			w.WriteHeader(http.StatusOK)
 		case r.Method == http.MethodGet && r.URL.Path == "/v2/ListKeys":
 			_ = json.NewEncoder(w).Encode([]garage.KeySummary{{
-				AccessKeyID: "key123",
-				Name:        "updated",
+				ID:   "key123",
+				Name: "updated",
 			}})
 		default:
 			http.NotFound(w, r)

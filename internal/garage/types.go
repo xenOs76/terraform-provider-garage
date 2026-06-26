@@ -118,11 +118,11 @@ type KeyInfoBucket struct {
 
 // KeySummary is an item from GET /v2/ListKeys.
 type KeySummary struct {
-	AccessKeyID string  `json:"accessKeyId"`
-	Name        string  `json:"name"`
-	Expired     bool    `json:"expired"`
-	Created     *string `json:"created"`
-	Expiration  *string `json:"expiration"`
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Expired    bool    `json:"expired"`
+	Created    *string `json:"created"`
+	Expiration *string `json:"expiration"`
 }
 
 // UpdateKeyRequest is the body for CreateKey and UpdateKey.

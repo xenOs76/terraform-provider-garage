@@ -2,11 +2,28 @@ package garage_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/xenos76/terraform-provider-garage/internal/garage"
 )
+
+func TestKeySummaryUnmarshal(t *testing.T) {
+	t.Parallel()
+
+	const raw = `[{"id":"GKabc123","name":"my-key","expired":false}]`
+	var out []garage.KeySummary
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 {
+		t.Fatalf("expected 1 key, got %d", len(out))
+	}
+	if out[0].ID != "GKabc123" {
+		t.Fatalf("expected GKabc123, got %q", out[0].ID)
+	}
+}
 
 func TestKeyCRUDAndList(t *testing.T) {
 	t.Parallel()
@@ -59,6 +76,9 @@ func TestKeyCRUDAndList(t *testing.T) {
 	}
 	if len(keys) != 1 {
 		t.Fatalf("expected 1 key, got %d", len(keys))
+	}
+	if keys[0].ID != "key123" {
+		t.Fatalf("expected key123, got %q", keys[0].ID)
 	}
 
 	if err := client.DeleteKey(context.Background(), "key123"); err != nil {

@@ -152,6 +152,10 @@ func TestAccBucketsDataSource(t *testing.T) {
 				Config: testAccBucketsDataSourceConfig("tf-test-ds-buckets"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_buckets.test", "buckets.#"),
+					resource.TestCheckResourceAttrPair(
+						"garage_bucket.bucket", "id",
+						"data.garage_buckets.test", "buckets.0.id",
+					),
 				),
 			},
 		},
@@ -183,6 +187,11 @@ func TestAccKeysDataSource(t *testing.T) {
 				Config: testAccKeysDataSourceConfig("tf-test-ds-keys"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_keys.test", "keys.#"),
+					resource.TestCheckResourceAttrSet("data.garage_keys.test", "keys.0.access_key_id"),
+					resource.TestCheckResourceAttrPair(
+						"garage_key.key", "access_key_id",
+						"data.garage_keys.test", "keys.0.access_key_id",
+					),
 				),
 			},
 		},
@@ -472,7 +481,9 @@ resource "garage_bucket" "bucket" {
   global_alias = "` + alias + `"
 }
 
-data "garage_buckets" "test" {}
+data "garage_buckets" "test" {
+  depends_on = [garage_bucket.bucket]
+}
 `
 }
 
@@ -494,7 +505,9 @@ resource "garage_key" "key" {
   name = "` + name + `"
 }
 
-data "garage_keys" "test" {}
+data "garage_keys" "test" {
+  depends_on = [garage_key.key]
+}
 `
 }
 
