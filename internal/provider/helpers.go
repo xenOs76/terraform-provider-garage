@@ -20,6 +20,17 @@ func optionalBoolFromAPI(configured types.Bool, apiValue bool) types.Bool {
 	return types.BoolValue(apiValue)
 }
 
+// optionalInt64FromAPI keeps null when the user did not set the attribute.
+func optionalInt64FromAPI(configured types.Int64, apiValue *int64) types.Int64 {
+	if configured.IsNull() {
+		return types.Int64Null()
+	}
+	if apiValue != nil {
+		return types.Int64Value(*apiValue)
+	}
+	return types.Int64Null()
+}
+
 // optionalListFromAPI keeps null when the user did not set the attribute
 // and the API value is null or an empty list.
 func optionalListFromAPI(ctx context.Context, configured types.List, apiList types.List) types.List {
@@ -46,16 +57,8 @@ func setBucketInfoState(ctx context.Context, info *garage.BucketInfo, model *buc
 		model.GlobalAlias = types.StringValue(info.GlobalAliases[0])
 	}
 
-	if info.Quotas.MaxSize != nil {
-		model.MaxSize = types.Int64Value(*info.Quotas.MaxSize)
-	} else {
-		model.MaxSize = types.Int64Null()
-	}
-	if info.Quotas.MaxObjects != nil {
-		model.MaxObjects = types.Int64Value(*info.Quotas.MaxObjects)
-	} else {
-		model.MaxObjects = types.Int64Null()
-	}
+	model.MaxSize = optionalInt64FromAPI(model.MaxSize, info.Quotas.MaxSize)
+	model.MaxObjects = optionalInt64FromAPI(model.MaxObjects, info.Quotas.MaxObjects)
 
 	if info.WebsiteConfig != nil {
 		model.WebsiteIndexDocument = types.StringValue(info.WebsiteConfig.IndexDocument)

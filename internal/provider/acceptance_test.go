@@ -272,7 +272,7 @@ func TestAccBucketResource_policies_full(t *testing.T) {
 				ResourceName:            "garage_bucket.test",
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"objects", "bytes", "unfinished_uploads"},
+				ImportStateVerifyIgnore: []string{"objects", "bytes", "unfinished_uploads", "max_size", "max_objects"},
 			},
 		},
 	})

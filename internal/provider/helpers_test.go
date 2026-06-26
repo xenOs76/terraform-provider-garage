@@ -27,6 +27,21 @@ func TestOptionalBoolFromAPI(t *testing.T) {
 	}
 }
 
+func TestOptionalInt64FromAPI(t *testing.T) {
+	t.Parallel()
+
+	apiVal := int64(5000)
+	if got := optionalInt64FromAPI(types.Int64Null(), &apiVal); !got.IsNull() {
+		t.Fatalf("expected null when not configured, got %v", got)
+	}
+	if got := optionalInt64FromAPI(types.Int64Value(1000), &apiVal); got.IsNull() || got.ValueInt64() != 5000 {
+		t.Fatalf("expected API value 5000, got %v", got)
+	}
+	if got := optionalInt64FromAPI(types.Int64Value(1000), nil); !got.IsNull() {
+		t.Fatalf("expected null when API has no value, got %v", got)
+	}
+}
+
 func TestOptionalListFromAPI(t *testing.T) {
 	t.Parallel()
 
@@ -414,6 +429,26 @@ func TestBuildUpdateBucketRequest_noQuotaChange(t *testing.T) {
 	}
 }
 
+func TestBuildUpdateBucketRequest_preservesUnmanagedQuotas(t *testing.T) {
+	t.Parallel()
+
+	plan := bucketResourceModel{
+		WebsiteEnabled:       types.BoolValue(true),
+		WebsiteIndexDocument: types.StringValue("index.html"),
+	}
+	state := bucketResourceModel{}
+	req, diags := buildUpdateBucketRequest(plan, state)
+	if diags.HasError() {
+		t.Fatalf("diags: %v", diags)
+	}
+	if req.Quotas != nil {
+		t.Fatal("expected no quotas in request when quotas are not managed")
+	}
+	if req.WebsiteAccess == nil || !req.WebsiteAccess.Enabled {
+		t.Fatal("expected website access update")
+	}
+}
+
 func TestBuildUpdateBucketRequest_indexOnly(t *testing.T) {
 	t.Parallel()
 
@@ -466,5 +501,33 @@ func TestSetBucketInfoState(t *testing.T) {
 	}
 	if model.GlobalAlias.ValueString() != "my-bucket" {
 		t.Fatal("expected global alias from API")
+	}
+	if !model.MaxSize.IsNull() {
+		t.Fatalf("expected unconfigured max_size to stay null, got %v", model.MaxSize)
+	}
+}
+
+func TestSetBucketInfoState_omitsUnconfiguredQuotas(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	maxSize := int64(5000)
+	maxObjects := int64(1000)
+	info := &garage.BucketInfo{
+		ID:      "b1",
+		Created: "2025-01-01T00:00:00Z",
+		Quotas:  garage.BucketQuotas{MaxSize: &maxSize, MaxObjects: &maxObjects},
+	}
+	model := bucketResourceModel{
+		WebsiteRoutingRules: types.ListNull(websiteRoutingRuleAttrType),
+		CorsRules:           types.ListNull(types.ObjectType{AttrTypes: corsRuleAttrTypes}),
+		LifecycleRules:      types.ListNull(types.ObjectType{AttrTypes: lifecycleRuleAttrTypes}),
+	}
+	diags := setBucketInfoState(ctx, info, &model)
+	if diags.HasError() {
+		t.Fatalf("diags: %v", diags)
+	}
+	if !model.MaxSize.IsNull() || !model.MaxObjects.IsNull() {
+		t.Fatalf("expected both quotas null when not configured, got max_size=%v max_objects=%v", model.MaxSize, model.MaxObjects)
 	}
 }
