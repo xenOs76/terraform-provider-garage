@@ -135,6 +135,109 @@ func TestBucketNeedsPolicyUpdate(t *testing.T) {
 	if !bucketNeedsPolicyUpdate(base) {
 		t.Fatal("website_enabled should trigger policy update")
 	}
+
+	indexOnly := bucketResourceModel{WebsiteIndexDocument: types.StringValue("index.html")}
+	if !bucketNeedsPolicyUpdate(indexOnly) {
+		t.Fatal("website_index_document alone should trigger policy update")
+	}
+	errorOnly := bucketResourceModel{WebsiteErrorDocument: types.StringValue("error.html")}
+	if !bucketNeedsPolicyUpdate(errorOnly) {
+		t.Fatal("website_error_document alone should trigger policy update")
+	}
+	routingOnly := bucketResourceModel{
+		WebsiteRoutingRules: types.ListValueMust(websiteRoutingRuleAttrType, []attr.Value{
+			types.ObjectValueMust(websiteRoutingRuleAttrType.AttrTypes, map[string]attr.Value{
+				"condition": types.ObjectNull(map[string]attr.Type{
+					"http_error_code_returned_equals": types.Int64Type,
+					"key_prefix_equals":               types.StringType,
+				}),
+				"redirect": types.ObjectValueMust(map[string]attr.Type{
+					"host_name": types.StringType, "http_redirect_code": types.Int64Type,
+					"protocol": types.StringType, "replace_key_prefix_with": types.StringType,
+					"replace_key_with": types.StringType,
+				}, map[string]attr.Value{
+					"host_name":               types.StringValue("example.com"),
+					"http_redirect_code":      types.Int64Null(),
+					"protocol":                types.StringNull(),
+					"replace_key_prefix_with": types.StringNull(),
+					"replace_key_with":        types.StringNull(),
+				}),
+			}),
+		}),
+	}
+	if !bucketNeedsPolicyUpdate(routingOnly) {
+		t.Fatal("website_routing_rules alone should trigger policy update")
+	}
+}
+
+func TestWebsiteAccessFromModel_indexOnly(t *testing.T) {
+	t.Parallel()
+
+	model := bucketResourceModel{WebsiteIndexDocument: types.StringValue("index.html")}
+	website, diags := websiteAccessFromModel(model)
+	if diags.HasError() {
+		t.Fatalf("unexpected diags: %v", diags)
+	}
+	if website == nil || !website.Enabled {
+		t.Fatal("expected website enabled")
+	}
+	if website.IndexDocument == nil || *website.IndexDocument != "index.html" {
+		t.Fatalf("expected index.html, got %v", website.IndexDocument)
+	}
+}
+
+func TestWebsiteAccessFromModel_disabledOmitsDocs(t *testing.T) {
+	t.Parallel()
+
+	model := bucketResourceModel{WebsiteEnabled: types.BoolValue(false)}
+	website, diags := websiteAccessFromModel(model)
+	if diags.HasError() {
+		t.Fatalf("unexpected diags: %v", diags)
+	}
+	if website == nil || website.Enabled {
+		t.Fatal("expected website disabled")
+	}
+	if website.IndexDocument != nil || website.ErrorDocument != nil || len(website.RoutingRules) > 0 {
+		t.Fatal("expected no sub-fields when disabled")
+	}
+}
+
+func TestWebsiteAccessFromModel_disabledWithDocsErrors(t *testing.T) {
+	t.Parallel()
+
+	model := bucketResourceModel{
+		WebsiteEnabled:       types.BoolValue(false),
+		WebsiteIndexDocument: types.StringValue("index.html"),
+	}
+	website, diags := websiteAccessFromModel(model)
+	if !diags.HasError() {
+		t.Fatal("expected error when disabled with index document")
+	}
+	if website != nil {
+		t.Fatal("expected nil website on error")
+	}
+}
+
+func TestWebsiteAccessFromModel_enabledWithoutIndexErrors(t *testing.T) {
+	t.Parallel()
+
+	model := bucketResourceModel{WebsiteEnabled: types.BoolValue(true)}
+	website, diags := websiteAccessFromModel(model)
+	if !diags.HasError() {
+		t.Fatal("expected error when enabled without index document")
+	}
+	if website != nil {
+		t.Fatal("expected nil website on error")
+	}
+
+	errorOnly := bucketResourceModel{WebsiteErrorDocument: types.StringValue("error.html")}
+	website, diags = websiteAccessFromModel(errorOnly)
+	if !diags.HasError() {
+		t.Fatal("expected error when only error document is set")
+	}
+	if website != nil {
+		t.Fatal("expected nil website on error")
+	}
 }
 
 func TestCorsRulesRoundTrip(t *testing.T) {
@@ -243,6 +346,22 @@ func TestBuildUpdateBucketRequest(t *testing.T) {
 	}
 	if req.WebsiteAccess == nil || !req.WebsiteAccess.Enabled {
 		t.Fatal("expected website access")
+	}
+}
+
+func TestBuildUpdateBucketRequest_indexOnly(t *testing.T) {
+	t.Parallel()
+
+	model := bucketResourceModel{WebsiteIndexDocument: types.StringValue("index.html")}
+	req, diags := buildUpdateBucketRequest(model)
+	if diags.HasError() {
+		t.Fatalf("diags: %v", diags)
+	}
+	if req.WebsiteAccess == nil || !req.WebsiteAccess.Enabled {
+		t.Fatal("expected website access with inferred enabled")
+	}
+	if req.WebsiteAccess.IndexDocument == nil || *req.WebsiteAccess.IndexDocument != "index.html" {
+		t.Fatalf("expected index.html, got %v", req.WebsiteAccess.IndexDocument)
 	}
 }
 

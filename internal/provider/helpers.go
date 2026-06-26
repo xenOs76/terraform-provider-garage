@@ -101,18 +101,43 @@ func bucketQuotasFromModel(model bucketResourceModel) *garage.BucketQuotas {
 	return quotas
 }
 
+func hasWebsiteSettings(model bucketResourceModel) bool {
+	return !model.WebsiteEnabled.IsNull() ||
+		!model.WebsiteIndexDocument.IsNull() ||
+		!model.WebsiteErrorDocument.IsNull() ||
+		(!model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown())
+}
+
 func websiteAccessFromModel(model bucketResourceModel) (*garage.UpdateBucketWebsiteAccess, diag.Diagnostics) {
-	if model.WebsiteEnabled.IsNull() {
+	if !hasWebsiteSettings(model) {
 		return nil, nil
 	}
+
 	var diags diag.Diagnostics
-	website := &garage.UpdateBucketWebsiteAccess{
-		Enabled: model.WebsiteEnabled.ValueBool(),
+
+	if !model.WebsiteEnabled.IsNull() && !model.WebsiteEnabled.ValueBool() {
+		if !model.WebsiteIndexDocument.IsNull() || !model.WebsiteErrorDocument.IsNull() ||
+			(!model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown()) {
+			diags.AddError(
+				"Invalid website configuration",
+				"website_index_document, website_error_document, and website_routing_rules cannot be set when website_enabled is false",
+			)
+			return nil, diags
+		}
+		return &garage.UpdateBucketWebsiteAccess{Enabled: false}, diags
 	}
-	if !model.WebsiteIndexDocument.IsNull() {
-		v := model.WebsiteIndexDocument.ValueString()
-		website.IndexDocument = &v
+
+	if model.WebsiteIndexDocument.IsNull() {
+		diags.AddError(
+			"Invalid website configuration",
+			"website_index_document is required when website hosting is enabled",
+		)
+		return nil, diags
 	}
+
+	website := &garage.UpdateBucketWebsiteAccess{Enabled: true}
+	v := model.WebsiteIndexDocument.ValueString()
+	website.IndexDocument = &v
 	if !model.WebsiteErrorDocument.IsNull() {
 		v := model.WebsiteErrorDocument.ValueString()
 		website.ErrorDocument = &v
@@ -511,7 +536,7 @@ func toString(v interface{}) string {
 
 func bucketNeedsPolicyUpdate(model bucketResourceModel) bool {
 	return !model.MaxSize.IsNull() || !model.MaxObjects.IsNull() ||
-		!model.WebsiteEnabled.IsNull() ||
+		hasWebsiteSettings(model) ||
 		(!model.CorsRules.IsNull() && !model.CorsRules.IsUnknown()) ||
 		(!model.LifecycleRules.IsNull() && !model.LifecycleRules.IsUnknown())
 }
