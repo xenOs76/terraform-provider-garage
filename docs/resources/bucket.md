@@ -123,16 +123,9 @@ Optional:
 
 ## Import
 
-Import is supported using the bucket **ID** (64-character hex string returned by the Garage Admin API). The `global_alias` is configuration set at create time; it is not an import identifier.
+Import is supported using the following syntax:
 
 ```shell
 # Garage buckets can be imported using the bucket ID (64-character hex from the Admin API).
 terraform import garage_bucket.example <bucket-id>
 ```
-
-### Finding the bucket ID
-
-- **`garage_buckets` data source** — list buckets and read each `.id`.
-- **`garage_bucket` data source** — look up by `global_alias` and read `.id`.
-- **Garage CLI** — `garage bucket list` (or your deployment's equivalent).
-- **Admin API** — `GET /v2/ListBuckets` or `GET /v2/GetBucketInfo`.

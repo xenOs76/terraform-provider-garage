@@ -16,6 +16,8 @@ Checklist for OpenTofu registry publication and project hygiene. Code/API fixes 
 
 - [ ] **CI workflow** — ~~GitHub Actions running `make test` and golangci-lint~~ Done (`.github/workflows/ci.yml`). Optional: acceptance tests on a schedule or manual workflow with secrets for `GARAGE_ENDPOINT` / `GARAGE_TOKEN`
 
+- [ ] **SonarQube validation** — Add SonarQube analysis to CI (or document a manual scan workflow): project setup on SonarCloud/SonarQube server, `sonar-project.properties` for Go coverage and exclusions, quality gate on PRs or main branch, and align rules with existing golangci-lint policy where practical.
+
 ## Post-publication
 
 - [ ] Tag releases with semantic versions; ~~inject version at link time~~ `VERSION` / `-ldflags` in [GNUmakefile](../GNUmakefile) and GoReleaser

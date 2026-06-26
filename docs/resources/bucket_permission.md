@@ -22,9 +22,9 @@ Grants an access key permissions on a bucket.
 
 ### Optional
 
-- `owner` (Boolean) Grant owner access.
-- `read` (Boolean) Allow read access.
-- `write` (Boolean) Allow write access.
+- `owner` (Boolean) Grant owner access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.
+- `read` (Boolean) Allow read access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.
+- `write` (Boolean) Allow write access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.
 
 ### Read-Only
 

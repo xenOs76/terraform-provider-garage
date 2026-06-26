@@ -82,7 +82,6 @@ These are cluster/admin operations, not S3 bucket/key lifecycle management:
 
 See [backlog.md](backlog.md) for prioritized fixes:
 
-- Quota updates may violate API rule requiring both `maxSize` and `maxObjects`
 - `GetBucketInfo` client does not use `globalAlias` query parameter
 - `isRetryableError` over-retries on unknown errors
 

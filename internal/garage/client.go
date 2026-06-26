@@ -193,6 +193,9 @@ func isRetryableError(err error) bool {
 	if err == nil {
 		return false
 	}
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
@@ -208,7 +211,7 @@ func isRetryableError(err error) bool {
 			return true
 		}
 	}
-	return true
+	return false
 }
 
 func (c *Client) backoff(attempt int) time.Duration {

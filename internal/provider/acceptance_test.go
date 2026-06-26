@@ -5,11 +5,13 @@ package provider_test
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/xenos76/terraform-provider-garage/internal/provider"
@@ -45,62 +47,67 @@ func usingOpenTofu() bool {
 	return strings.HasSuffix(os.Getenv("TF_ACC_TERRAFORM_PATH"), "tofu")
 }
 
+func testAccUniqueName(prefix string) string {
+	return fmt.Sprintf("%s-%s", prefix, acctest.RandStringFromCharSet(8, acctest.CharSetAlphaNum))
+}
+
 func TestAccBucketResource_basic(t *testing.T) {
+	alias := testAccUniqueName("bucket-basic")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketConfig("tf-test-bucket-basic"),
+				Config: testAccBucketConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_bucket.test", "id"),
-					resource.TestCheckResourceAttr("garage_bucket.test", "global_alias", "tf-test-bucket-basic"),
+					resource.TestCheckResourceAttr("garage_bucket.test", "global_alias", alias),
 				),
 			},
 			{
 				ResourceName:      "garage_bucket.test",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateVerifyIgnore: []string{
-					"max_size", "max_objects", "website_enabled",
-					"website_index_document", "website_error_document",
-					"website_routing_rules", "cors_rules", "lifecycle_rules",
-				},
+				// website_enabled differs null (import read) vs false (create) when unset.
+				ImportStateVerifyIgnore: []string{"objects", "bytes", "unfinished_uploads", "website_enabled"},
 			},
 		},
 	})
 }
 
 func TestAccKeyResource_basic(t *testing.T) {
+	name := testAccUniqueName("key")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccKeyConfig("tf-test-key"),
+				Config: testAccKeyConfigWithAllowCreate(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_key.test", "access_key_id"),
 					resource.TestCheckResourceAttrSet("garage_key.test", "secret_access_key"),
-					resource.TestCheckResourceAttr("garage_key.test", "name", "tf-test-key"),
+					resource.TestCheckResourceAttr("garage_key.test", "name", name),
+					resource.TestCheckResourceAttr("garage_key.test", "allow_create_bucket", "true"),
 				),
 			},
 			{
 				ResourceName:            "garage_key.test",
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"secret_access_key", "allow_create_bucket"},
+				ImportStateVerifyIgnore: []string{"secret_access_key"},
 			},
 		},
 	})
 }
 
 func TestAccBucketResource_policies(t *testing.T) {
+	alias := testAccUniqueName("bucket-policies")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketPoliciesConfig("tf-test-bucket-policies"),
+				Config: testAccBucketPoliciesConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_bucket.test", "id"),
 					resource.TestCheckResourceAttr("garage_bucket.test", "website_enabled", "true"),
@@ -112,15 +119,16 @@ func TestAccBucketResource_policies(t *testing.T) {
 }
 
 func TestAccBucketAliasResource_global(t *testing.T) {
+	alias := testAccUniqueName("alias-global")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketAliasGlobalConfig("tf-test-alias-global"),
+				Config: testAccBucketAliasGlobalConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_bucket_alias.test", "id"),
-					resource.TestCheckResourceAttr("garage_bucket_alias.test", "global_alias", "tf-test-alias-global-extra"),
+					resource.TestCheckResourceAttr("garage_bucket_alias.test", "global_alias", alias+"-extra"),
 				),
 			},
 		},
@@ -128,15 +136,16 @@ func TestAccBucketAliasResource_global(t *testing.T) {
 }
 
 func TestAccBucketDataSource_byAlias(t *testing.T) {
+	alias := testAccUniqueName("ds-bucket")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketDataSourceConfig("tf-test-ds-bucket"),
+				Config: testAccBucketDataSourceConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_bucket.test", "id"),
-					resource.TestCheckResourceAttr("data.garage_bucket.test", "global_alias", "tf-test-ds-bucket"),
+					resource.TestCheckResourceAttr("data.garage_bucket.test", "global_alias", alias),
 				),
 			},
 		},
@@ -144,14 +153,19 @@ func TestAccBucketDataSource_byAlias(t *testing.T) {
 }
 
 func TestAccBucketsDataSource(t *testing.T) {
+	alias := testAccUniqueName("ds-buckets")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketsDataSourceConfig("tf-test-ds-buckets"),
+				Config: testAccBucketsDataSourceConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_buckets.test", "buckets.#"),
+					testAccCheckNestedListContainsAttrPair(
+						"garage_bucket.bucket", "id",
+						"data.garage_buckets.test", "buckets", "id",
+					),
 				),
 			},
 		},
@@ -159,15 +173,16 @@ func TestAccBucketsDataSource(t *testing.T) {
 }
 
 func TestAccKeyDataSource(t *testing.T) {
+	name := testAccUniqueName("ds-key")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccKeyDataSourceConfig("tf-test-ds-key"),
+				Config: testAccKeyDataSourceConfig(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_key.test", "access_key_id"),
-					resource.TestCheckResourceAttr("data.garage_key.test", "name", "tf-test-ds-key"),
+					resource.TestCheckResourceAttr("data.garage_key.test", "name", name),
 				),
 			},
 		},
@@ -175,14 +190,19 @@ func TestAccKeyDataSource(t *testing.T) {
 }
 
 func TestAccKeysDataSource(t *testing.T) {
+	name := testAccUniqueName("ds-keys")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccKeysDataSourceConfig("tf-test-ds-keys"),
+				Config: testAccKeysDataSourceConfig(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_keys.test", "keys.#"),
+					testAccCheckNestedListContainsAttrPair(
+						"garage_key.key", "access_key_id",
+						"data.garage_keys.test", "keys", "access_key_id",
+					),
 				),
 			},
 		},
@@ -190,12 +210,13 @@ func TestAccKeysDataSource(t *testing.T) {
 }
 
 func TestAccBucketPermissionResource_basic(t *testing.T) {
+	alias := testAccUniqueName("perm")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketPermissionConfig("tf-test-perm"),
+				Config: testAccBucketPermissionConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_bucket_permission.test", "id"),
 					resource.TestCheckResourceAttr("garage_bucket_permission.test", "read", "true"),
@@ -207,18 +228,19 @@ func TestAccBucketPermissionResource_basic(t *testing.T) {
 }
 
 func TestAccBucketResource_lifecycle(t *testing.T) {
+	alias := testAccUniqueName("bucket-lifecycle")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketConfig("tf-test-bucket-lifecycle"),
+				Config: testAccBucketConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_bucket.test", "id"),
 				),
 			},
 			{
-				Config: testAccBucketLifecycleUpdateConfig("tf-test-bucket-lifecycle"),
+				Config: testAccBucketLifecycleUpdateConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("garage_bucket.test", "website_enabled", "true"),
 					resource.TestCheckResourceAttr("garage_bucket.test", "max_objects", "1000"),
@@ -232,37 +254,47 @@ func TestAccBucketResource_lifecycle(t *testing.T) {
 }
 
 func TestAccBucketResource_policies_full(t *testing.T) {
+	alias := testAccUniqueName("bucket-policies-full")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketPoliciesFullConfig("tf-test-bucket-policies-full"),
+				Config: testAccBucketPoliciesFullConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("garage_bucket.test", "website_enabled", "true"),
+					resource.TestCheckResourceAttr("garage_bucket.test", "max_objects", "1000"),
 					resource.TestCheckResourceAttr("garage_bucket.test", "cors_rules.#", "1"),
 					resource.TestCheckResourceAttr("garage_bucket.test", "lifecycle_rules.#", "1"),
 				),
+			},
+			{
+				ResourceName:            "garage_bucket.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"objects", "bytes", "unfinished_uploads", "max_size", "max_objects"},
 			},
 		},
 	})
 }
 
 func TestAccKeyResource_update(t *testing.T) {
+	initialName := testAccUniqueName("key-update")
+	renamed := testAccUniqueName("key-renamed")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccKeyConfig("tf-test-key-update"),
+				Config: testAccKeyConfig(initialName),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("garage_key.test", "name", "tf-test-key-update"),
+					resource.TestCheckResourceAttr("garage_key.test", "name", initialName),
 				),
 			},
 			{
-				Config: testAccKeyUpdateConfig("tf-test-key-renamed"),
+				Config: testAccKeyUpdateConfig(renamed),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("garage_key.test", "name", "tf-test-key-renamed"),
+					resource.TestCheckResourceAttr("garage_key.test", "name", renamed),
 				),
 			},
 		},
@@ -270,22 +302,69 @@ func TestAccKeyResource_update(t *testing.T) {
 }
 
 func TestAccBucketPermissionResource_import(t *testing.T) {
+	alias := testAccUniqueName("perm-import")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketPermissionConfig("tf-test-perm-import"),
+				Config: testAccBucketPermissionConfig(alias),
 			},
 			{
-				ResourceName:            "garage_bucket_permission.test",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateIdFunc:       testAccPermissionImportID,
-				ImportStateVerifyIgnore: []string{"read", "write", "owner"},
+				ResourceName:      "garage_bucket_permission.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testAccPermissionImportID,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("garage_bucket_permission.test", "read", "true"),
+					resource.TestCheckResourceAttr("garage_bucket_permission.test", "write", "true"),
+					resource.TestCheckResourceAttr("garage_bucket_permission.test", "owner", "false"),
+				),
+			},
+			{
+				Config:   testAccBucketPermissionImportOnlyConfig(alias),
+				PlanOnly: true,
 			},
 		},
 	})
+}
+
+// testAccCheckNestedListContainsAttrPair scans dataSourceName.listAttr.*.nestedAttr
+// for a value equal to resourceName.attrName (order-independent list membership).
+func testAccCheckNestedListContainsAttrPair(
+	resourceName, attrName, dataSourceName, listAttr, nestedAttr string,
+) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceName]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", resourceName)
+		}
+		expected, ok := rs.Primary.Attributes[attrName]
+		if !ok {
+			return fmt.Errorf("%s: attribute %s not found", resourceName, attrName)
+		}
+
+		ds, ok := s.RootModule().Resources[dataSourceName]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", dataSourceName)
+		}
+		countStr, ok := ds.Primary.Attributes[listAttr+".#"]
+		if !ok {
+			return fmt.Errorf("%s: attribute %s.# not found", dataSourceName, listAttr)
+		}
+		count, err := strconv.Atoi(countStr)
+		if err != nil {
+			return fmt.Errorf("%s: invalid %s.# value %q: %w", dataSourceName, listAttr, countStr, err)
+		}
+
+		for i := range count {
+			key := fmt.Sprintf("%s.%d.%s", listAttr, i, nestedAttr)
+			if val, ok := ds.Primary.Attributes[key]; ok && val == expected {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s: no element in %s with %s=%q", dataSourceName, listAttr, nestedAttr, expected)
+	}
 }
 
 func testAccPermissionImportID(s *terraform.State) (string, error) {
@@ -299,18 +378,19 @@ func testAccPermissionImportID(s *terraform.State) (string, error) {
 }
 
 func TestAccBucketPermissionResource_update(t *testing.T) {
+	alias := testAccUniqueName("perm-update")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketPermissionConfig("tf-test-perm-update"),
+				Config: testAccBucketPermissionConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("garage_bucket_permission.test", "write", "true"),
 				),
 			},
 			{
-				Config: testAccBucketPermissionUpdateConfig("tf-test-perm-update"),
+				Config: testAccBucketPermissionUpdateConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("garage_bucket_permission.test", "write", "false"),
 					resource.TestCheckResourceAttr("garage_bucket_permission.test", "owner", "true"),
@@ -321,15 +401,16 @@ func TestAccBucketPermissionResource_update(t *testing.T) {
 }
 
 func TestAccBucketAliasResource_local(t *testing.T) {
+	alias := testAccUniqueName("alias-local")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketAliasLocalConfig("tf-test-alias-local"),
+				Config: testAccBucketAliasLocalConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_bucket_alias.test", "id"),
-					resource.TestCheckResourceAttr("garage_bucket_alias.test", "local_alias", "tf-test-alias-local"),
+					resource.TestCheckResourceAttr("garage_bucket_alias.test", "local_alias", alias),
 				),
 			},
 			{
@@ -340,15 +421,16 @@ func TestAccBucketAliasResource_local(t *testing.T) {
 }
 
 func TestAccBucketDataSource_byID(t *testing.T) {
+	alias := testAccUniqueName("ds-bucket-id")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketDataSourceByIDConfig("tf-test-ds-bucket-id"),
+				Config: testAccBucketDataSourceByIDConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_bucket.test", "id"),
-					resource.TestCheckResourceAttr("data.garage_bucket.test", "global_alias", "tf-test-ds-bucket-id"),
+					resource.TestCheckResourceAttr("data.garage_bucket.test", "global_alias", alias),
 				),
 			},
 		},
@@ -356,22 +438,23 @@ func TestAccBucketDataSource_byID(t *testing.T) {
 }
 
 func TestAccBucketAliasResource_destroy(t *testing.T) {
+	alias := testAccUniqueName("alias-destroy")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccBucketAliasGlobalConfig("tf-test-alias-destroy"),
+				Config: testAccBucketAliasGlobalConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("garage_bucket_alias.test", "id"),
 				),
 			},
 			{
-				Config: testAccProviderConfig() + `
+				Config: testAccProviderConfig() + fmt.Sprintf(`
 resource "garage_bucket" "bucket" {
-  global_alias = "tf-test-alias-destroy"
+  global_alias = %q
 }
-`,
+`, alias),
 			},
 		},
 	})
@@ -412,6 +495,15 @@ resource "garage_key" "test" {
 `
 }
 
+func testAccKeyConfigWithAllowCreate(name string) string {
+	return testAccProviderConfig() + `
+resource "garage_key" "test" {
+  name                = "` + name + `"
+  allow_create_bucket = true
+}
+`
+}
+
 func testAccBucketPermissionConfig(alias string) string {
 	return testAccProviderConfig() + `
 resource "garage_bucket" "bucket" {
@@ -427,6 +519,23 @@ resource "garage_bucket_permission" "test" {
   access_key_id = garage_key.key.access_key_id
   read          = true
   write         = true
+}
+`
+}
+
+func testAccBucketPermissionImportOnlyConfig(alias string) string {
+	return testAccProviderConfig() + `
+resource "garage_bucket" "bucket" {
+  global_alias = "` + alias + `"
+}
+
+resource "garage_key" "key" {
+  name = "` + alias + `-key"
+}
+
+resource "garage_bucket_permission" "test" {
+  bucket_id     = garage_bucket.bucket.id
+  access_key_id = garage_key.key.access_key_id
 }
 `
 }
@@ -472,7 +581,9 @@ resource "garage_bucket" "bucket" {
   global_alias = "` + alias + `"
 }
 
-data "garage_buckets" "test" {}
+data "garage_buckets" "test" {
+  depends_on = [garage_bucket.bucket]
+}
 `
 }
 
@@ -494,7 +605,9 @@ resource "garage_key" "key" {
   name = "` + name + `"
 }
 
-data "garage_keys" "test" {}
+data "garage_keys" "test" {
+  depends_on = [garage_key.key]
+}
 `
 }
 
@@ -515,6 +628,7 @@ resource "garage_bucket" "test" {
   global_alias           = "` + alias + `"
   website_enabled        = true
   website_index_document = "index.html"
+  max_objects            = 1000
 
   cors_rules = [
     {

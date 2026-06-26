@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/xenos76/terraform-provider-garage/internal/garage"
 )
@@ -102,10 +103,24 @@ func TestKeysDataSource_Read(t *testing.T) {
 	ctx := context.Background()
 
 	d := NewKeysDataSource()
-	configureDataSource(t, d, testGarageClient(t, testJSONHandler([]garage.KeySummary{{AccessKeyID: "k1", Name: "key"}})))
+	configureDataSource(t, d, testGarageClient(t, testJSONHandler([]garage.KeySummary{{ID: "k1", Name: "key"}})))
 	resp := &datasource.ReadResponse{State: testDataSourceState(t, testDataSourceSchema(t, d))}
 	d.Read(ctx, datasource.ReadRequest{}, resp)
 	if resp.Diagnostics.HasError() {
 		t.Fatalf("read: %v", resp.Diagnostics)
+	}
+	var state keysDataSourceModel
+	resp.State.Get(ctx, &state)
+	elems := state.Keys.Elements()
+	if len(elems) != 1 {
+		t.Fatalf("expected 1 key, got %d", len(elems))
+	}
+	obj, ok := elems[0].(types.Object)
+	if !ok {
+		t.Fatal("expected object element")
+	}
+	idAttr, ok := obj.Attributes()["access_key_id"].(types.String)
+	if !ok || idAttr.ValueString() != "k1" {
+		t.Fatalf("expected access_key_id k1, got %v", obj.Attributes()["access_key_id"])
 	}
 }

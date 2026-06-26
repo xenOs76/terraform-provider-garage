@@ -72,10 +72,16 @@ test-all: test testacc
 
 # Registry docs (tfplugindocs). Exports schema with OpenTofu/Terraform from PATH
 # instead of downloading HashiCorp Terraform (which fails when only tofu is installed
-# or when Terraform release signing keys are expired).
+# or when Terraform release signing keys are expired). tfplugindocs v0.21.0 resolves
+# schema by short provider name; the jq step adds that alias without faking hashicorp/.
 DOCS_SCHEMA ?= .tfplugindocs-schema.json
 DOCS_PLUGIN_OS ?= $(shell go env GOOS)
 DOCS_PLUGIN_ARCH ?= $(shell go env GOARCH)
+DOCS_PROVIDER_NAMESPACE ?= xenos76
+DOCS_PROVIDER_NAME ?= garage
+DOCS_PROVIDER_VERSION ?= 0.0.1
+DOCS_PROVIDER_REGISTRY_TF ?= registry.terraform.io
+DOCS_PROVIDER_REGISTRY_OT ?= registry.opentofu.org
 TFPLUGINDOCS ?= go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@v0.21.0
 
 .PHONY: check-docs-tool
@@ -90,8 +96,8 @@ docs: build check-docs-tool
 	@set -e; \
 	tmp=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp" "$(DOCS_SCHEMA)"' EXIT; \
-	plugin_tf="$$tmp/plugins/registry.terraform.io/xenos76/garage/0.0.1/$(DOCS_PLUGIN_OS)_$(DOCS_PLUGIN_ARCH)"; \
-	plugin_ot="$$tmp/plugins/registry.opentofu.org/xenos76/garage/0.0.1/$(DOCS_PLUGIN_OS)_$(DOCS_PLUGIN_ARCH)"; \
+	plugin_tf="$$tmp/plugins/$(DOCS_PROVIDER_REGISTRY_TF)/$(DOCS_PROVIDER_NAMESPACE)/$(DOCS_PROVIDER_NAME)/$(DOCS_PROVIDER_VERSION)/$(DOCS_PLUGIN_OS)_$(DOCS_PLUGIN_ARCH)"; \
+	plugin_ot="$$tmp/plugins/$(DOCS_PROVIDER_REGISTRY_OT)/$(DOCS_PROVIDER_NAMESPACE)/$(DOCS_PROVIDER_NAME)/$(DOCS_PROVIDER_VERSION)/$(DOCS_PLUGIN_OS)_$(DOCS_PLUGIN_ARCH)"; \
 	mkdir -p "$$plugin_tf" "$$plugin_ot"; \
 	cp bin/terraform-provider-garage "$$plugin_tf/"; \
 	cp bin/terraform-provider-garage "$$plugin_ot/"; \
@@ -99,15 +105,25 @@ docs: build check-docs-tool
 		'terraform {' \
 		'  required_providers {' \
 		'    garage = {' \
-		'      source = "xenos76/garage"' \
+		'      source  = "$(DOCS_PROVIDER_NAMESPACE)/$(DOCS_PROVIDER_NAME)"' \
+		'      version = "$(DOCS_PROVIDER_VERSION)"' \
 		'    }' \
 		'  }' \
 		'}' \
 		'provider "garage" {}' \
 		> "$$tmp/main.tf"; \
 	TF_CLI_CONFIG_FILE=/dev/null $(TF_ACC_BIN) -chdir="$$tmp" init -plugin-dir=./plugins -input=false >/dev/null; \
-	TF_CLI_CONFIG_FILE=/dev/null $(TF_ACC_BIN) -chdir="$$tmp" providers schema -json | \
-		jq '(.provider_schemas | to_entries | .[0].value) as $$schema | .provider_schemas["garage"] = $$schema | .provider_schemas["registry.terraform.io/hashicorp/garage"] = $$schema' \
+	schema_json=$$(TF_CLI_CONFIG_FILE=/dev/null $(TF_ACC_BIN) -chdir="$$tmp" providers schema -json); \
+	addr=$$(echo "$$schema_json" | jq -r \
+		'.provider_schemas | keys[] | select(test("^registry\\.(terraform\\.io|opentofu\\.org)/$(DOCS_PROVIDER_NAMESPACE)/$(DOCS_PROVIDER_NAME)$$"))' \
+		| head -1); \
+	if [ -z "$$addr" ]; then \
+		echo "make docs: expected registry.*/$(DOCS_PROVIDER_NAMESPACE)/$(DOCS_PROVIDER_NAME) in provider schema, got: $$(echo "$$schema_json" | jq -r '.provider_schemas | keys | join(", ")')"; \
+		exit 1; \
+	fi; \
+	echo "$$schema_json" | \
+		jq --arg addr "$$addr" --arg name "$(DOCS_PROVIDER_NAME)" \
+			'.provider_schemas[$$name] = .provider_schemas[$$addr]' \
 		> "$(DOCS_SCHEMA)"; \
 	$(TFPLUGINDOCS) generate -provider-name garage --providers-schema "$(DOCS_SCHEMA)"
 

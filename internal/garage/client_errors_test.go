@@ -71,8 +71,11 @@ func TestIsRetryableError(t *testing.T) {
 	if !isRetryableError(errTestConnectionReset) {
 		t.Fatal("connection reset should be retryable")
 	}
-	if !isRetryableError(errTestRandom) {
-		t.Fatal("current default is retryable for unknown errors")
+	if isRetryableError(errTestRandom) {
+		t.Fatal("unknown errors should not be retryable")
+	}
+	if isRetryableError(context.Canceled) {
+		t.Fatal("Canceled should not be retryable")
 	}
 }
 
@@ -108,7 +111,7 @@ func TestClientOptionsAndNoRetryOn4xx(t *testing.T) {
 	}
 }
 
-func TestDecodeErrorNotRetriedWhenMaxRetriesZero(t *testing.T) {
+func TestDecodeErrorNotRetried(t *testing.T) {
 	t.Parallel()
 
 	attempts := 0
@@ -129,9 +132,64 @@ func TestDecodeErrorNotRetriedWhenMaxRetriesZero(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected decode error")
 	}
-	// isRetryableError returns true for unknown errors, so may retry
-	if attempts < 1 {
-		t.Fatalf("expected at least 1 attempt, got %d", attempts)
+	if attempts != 1 {
+		t.Fatalf("decode error should not retry, attempts=%d", attempts)
+	}
+}
+
+func TestDecodeErrorOnPostNotRetried(t *testing.T) {
+	t.Parallel()
+
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("not-json"))
+	}))
+	defer srv.Close()
+
+	client, err := NewClient(srv.URL, "token", WithMaxRetries(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	name := "test-key"
+	_, err = client.CreateKey(context.Background(), UpdateKeyRequest{Name: &name})
+	if err == nil {
+		t.Fatal("expected decode error")
+	}
+	if attempts != 1 {
+		t.Fatalf("POST decode error should not retry, attempts=%d", attempts)
+	}
+}
+
+func TestContextCanceledNotRetried(t *testing.T) {
+	t.Parallel()
+
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	client, err := NewClient(srv.URL, "token", WithMaxRetries(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err = client.ListBuckets(ctx)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if attempts != 0 {
+		t.Fatalf("canceled context should not retry, attempts=%d", attempts)
 	}
 }
 

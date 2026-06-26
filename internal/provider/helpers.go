@@ -20,6 +20,17 @@ func optionalBoolFromAPI(configured types.Bool, apiValue bool) types.Bool {
 	return types.BoolValue(apiValue)
 }
 
+// optionalInt64FromAPI keeps null when the user did not set the attribute.
+func optionalInt64FromAPI(configured types.Int64, apiValue *int64) types.Int64 {
+	if configured.IsNull() {
+		return types.Int64Null()
+	}
+	if apiValue != nil {
+		return types.Int64Value(*apiValue)
+	}
+	return types.Int64Null()
+}
+
 // optionalListFromAPI keeps null when the user did not set the attribute
 // and the API value is null or an empty list.
 func optionalListFromAPI(ctx context.Context, configured types.List, apiList types.List) types.List {
@@ -46,16 +57,8 @@ func setBucketInfoState(ctx context.Context, info *garage.BucketInfo, model *buc
 		model.GlobalAlias = types.StringValue(info.GlobalAliases[0])
 	}
 
-	if info.Quotas.MaxSize != nil {
-		model.MaxSize = types.Int64Value(*info.Quotas.MaxSize)
-	} else {
-		model.MaxSize = types.Int64Null()
-	}
-	if info.Quotas.MaxObjects != nil {
-		model.MaxObjects = types.Int64Value(*info.Quotas.MaxObjects)
-	} else {
-		model.MaxObjects = types.Int64Null()
-	}
+	model.MaxSize = optionalInt64FromAPI(model.MaxSize, info.Quotas.MaxSize)
+	model.MaxObjects = optionalInt64FromAPI(model.MaxObjects, info.Quotas.MaxObjects)
 
 	if info.WebsiteConfig != nil {
 		model.WebsiteIndexDocument = types.StringValue(info.WebsiteConfig.IndexDocument)
@@ -85,68 +88,123 @@ func setBucketInfoState(ctx context.Context, info *garage.BucketInfo, model *buc
 	return diags
 }
 
-func bucketQuotasFromModel(model bucketResourceModel) *garage.BucketQuotas {
-	if model.MaxSize.IsNull() && model.MaxObjects.IsNull() {
+func bucketHadQuotas(state bucketResourceModel) bool {
+	return !state.MaxSize.IsNull() || !state.MaxObjects.IsNull()
+}
+
+func bucketQuotasChanged(plan, state bucketResourceModel) bool {
+	return !plan.MaxSize.Equal(state.MaxSize) || !plan.MaxObjects.Equal(state.MaxObjects)
+}
+
+func bucketQuotasFromModel(plan, state bucketResourceModel) *garage.UpdateBucketQuotas {
+	if !bucketQuotasChanged(plan, state) {
 		return nil
 	}
-	quotas := &garage.BucketQuotas{}
-	if !model.MaxSize.IsNull() {
-		v := model.MaxSize.ValueInt64()
+
+	bothNull := plan.MaxSize.IsNull() && plan.MaxObjects.IsNull()
+	if bothNull {
+		if bucketHadQuotas(state) {
+			return &garage.UpdateBucketQuotas{}
+		}
+		return nil
+	}
+
+	quotas := &garage.UpdateBucketQuotas{}
+	if !plan.MaxSize.IsNull() {
+		v := plan.MaxSize.ValueInt64()
 		quotas.MaxSize = &v
 	}
-	if !model.MaxObjects.IsNull() {
-		v := model.MaxObjects.ValueInt64()
+	if !plan.MaxObjects.IsNull() {
+		v := plan.MaxObjects.ValueInt64()
 		quotas.MaxObjects = &v
 	}
 	return quotas
 }
 
-func websiteAccessFromModel(model bucketResourceModel) (*garage.UpdateBucketWebsiteAccess, diag.Diagnostics) {
-	if model.WebsiteEnabled.IsNull() {
+func hasWebsiteSettings(model bucketResourceModel) bool {
+	return !model.WebsiteEnabled.IsNull() ||
+		!model.WebsiteIndexDocument.IsNull() ||
+		!model.WebsiteErrorDocument.IsNull() ||
+		(!model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown())
+}
+
+func websiteSettingsChanged(plan, state bucketResourceModel) bool {
+	return !plan.WebsiteEnabled.Equal(state.WebsiteEnabled) ||
+		!plan.WebsiteIndexDocument.Equal(state.WebsiteIndexDocument) ||
+		!plan.WebsiteErrorDocument.Equal(state.WebsiteErrorDocument) ||
+		!listAttrEqual(plan.WebsiteRoutingRules, state.WebsiteRoutingRules)
+}
+
+func listAttrEqual(a, b types.List) bool {
+	if a.IsNull() && b.IsNull() {
+		return true
+	}
+	return a.Equal(b)
+}
+
+func websiteAccessFromModel(plan, state bucketResourceModel) (*garage.UpdateBucketWebsiteAccess, diag.Diagnostics) {
+	if !hasWebsiteSettings(plan) {
 		return nil, nil
 	}
+	if !websiteSettingsChanged(plan, state) {
+		return nil, nil
+	}
+
 	var diags diag.Diagnostics
-	website := &garage.UpdateBucketWebsiteAccess{
-		Enabled: model.WebsiteEnabled.ValueBool(),
+
+	if !plan.WebsiteEnabled.IsNull() && !plan.WebsiteEnabled.ValueBool() {
+		return &garage.UpdateBucketWebsiteAccess{Enabled: false}, diags
 	}
-	if !model.WebsiteIndexDocument.IsNull() {
-		v := model.WebsiteIndexDocument.ValueString()
-		website.IndexDocument = &v
+
+	indexDoc := plan.WebsiteIndexDocument
+	if indexDoc.IsNull() {
+		indexDoc = state.WebsiteIndexDocument
 	}
-	if !model.WebsiteErrorDocument.IsNull() {
-		v := model.WebsiteErrorDocument.ValueString()
+	if indexDoc.IsNull() {
+		diags.AddError(
+			"Invalid website configuration",
+			"website_index_document is required when website hosting is enabled",
+		)
+		return nil, diags
+	}
+
+	website := &garage.UpdateBucketWebsiteAccess{Enabled: true}
+	v := indexDoc.ValueString()
+	website.IndexDocument = &v
+	if !plan.WebsiteErrorDocument.IsNull() {
+		v := plan.WebsiteErrorDocument.ValueString()
 		website.ErrorDocument = &v
 	}
-	if !model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown() {
-		raw, d := routingRulesToAPI(model.WebsiteRoutingRules)
+	if !plan.WebsiteRoutingRules.IsNull() && !plan.WebsiteRoutingRules.IsUnknown() {
+		raw, d := routingRulesToAPI(plan.WebsiteRoutingRules)
 		diags.Append(d...)
 		website.RoutingRules = raw
 	}
 	return website, diags
 }
 
-func buildUpdateBucketRequest(model bucketResourceModel) (garage.UpdateBucketRequest, diag.Diagnostics) {
+func buildUpdateBucketRequest(plan, state bucketResourceModel) (garage.UpdateBucketRequest, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	req := garage.UpdateBucketRequest{}
 
-	if quotas := bucketQuotasFromModel(model); quotas != nil {
+	if quotas := bucketQuotasFromModel(plan, state); quotas != nil {
 		req.Quotas = quotas
 	}
 
-	website, d := websiteAccessFromModel(model)
+	website, d := websiteAccessFromModel(plan, state)
 	diags.Append(d...)
 	if website != nil {
 		req.WebsiteAccess = website
 	}
 
-	if !model.CorsRules.IsNull() && !model.CorsRules.IsUnknown() {
-		raw, d := corsRulesToAPI(model.CorsRules)
+	if !plan.CorsRules.IsNull() && !plan.CorsRules.IsUnknown() {
+		raw, d := corsRulesToAPI(plan.CorsRules)
 		diags.Append(d...)
 		req.CorsRules = raw
 	}
 
-	if !model.LifecycleRules.IsNull() && !model.LifecycleRules.IsUnknown() {
-		raw, d := lifecycleRulesToAPI(model.LifecycleRules)
+	if !plan.LifecycleRules.IsNull() && !plan.LifecycleRules.IsUnknown() {
+		raw, d := lifecycleRulesToAPI(plan.LifecycleRules)
 		diags.Append(d...)
 		req.LifecycleRules = raw
 	}
@@ -511,7 +569,7 @@ func toString(v interface{}) string {
 
 func bucketNeedsPolicyUpdate(model bucketResourceModel) bool {
 	return !model.MaxSize.IsNull() || !model.MaxObjects.IsNull() ||
-		!model.WebsiteEnabled.IsNull() ||
+		hasWebsiteSettings(model) ||
 		(!model.CorsRules.IsNull() && !model.CorsRules.IsUnknown()) ||
 		(!model.LifecycleRules.IsNull() && !model.LifecycleRules.IsUnknown())
 }

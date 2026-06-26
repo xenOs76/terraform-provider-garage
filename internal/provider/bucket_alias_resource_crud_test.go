@@ -111,3 +111,43 @@ func TestBucketAliasResource_ReadGetBucketInfo404(t *testing.T) {
 		t.Fatal("expected removed resource")
 	}
 }
+
+func TestBucketAliasResource_DeleteGlobalNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	client := testGarageClient(t, testHTTPNotFound())
+
+	r := NewBucketAliasResource()
+	s := testResourceSchema(t, r)
+	configureResource(t, r, client)
+
+	state := testState(t, s, &bucketAliasResourceModel{
+		BucketID: types.StringValue("b1"), GlobalAlias: types.StringValue("a"),
+	})
+	resp := &resource.DeleteResponse{}
+	r.Delete(ctx, resource.DeleteRequest{State: state}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("delete: %v", resp.Diagnostics)
+	}
+}
+
+func TestBucketAliasResource_DeleteLocalNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	client := testGarageClient(t, testHTTPNotFound())
+
+	r := NewBucketAliasResource()
+	s := testResourceSchema(t, r)
+	configureResource(t, r, client)
+
+	state := testState(t, s, &bucketAliasResourceModel{
+		BucketID: types.StringValue("b1"), LocalAlias: types.StringValue("local-a"), AccessKeyID: types.StringValue("k1"),
+	})
+	resp := &resource.DeleteResponse{}
+	r.Delete(ctx, resource.DeleteRequest{State: state}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("delete: %v", resp.Diagnostics)
+	}
+}

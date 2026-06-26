@@ -209,7 +209,7 @@ func (r *bucketResource) Create(ctx context.Context, req resource.CreateRequest,
 	tflog.Info(ctx, "created bucket", map[string]any{"id": info.ID})
 
 	if bucketNeedsPolicyUpdate(plan) {
-		updateReq, diags := buildUpdateBucketRequest(plan)
+		updateReq, diags := buildUpdateBucketRequest(plan, bucketResourceModel{})
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -249,13 +249,14 @@ func (r *bucketResource) Read(ctx context.Context, req resource.ReadRequest, res
 }
 
 func (r *bucketResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan bucketResourceModel
+	var plan, state bucketResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	updateReq, diags := buildUpdateBucketRequest(plan)
+	updateReq, diags := buildUpdateBucketRequest(plan, state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -269,9 +270,9 @@ func (r *bucketResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 
-	state := plan
-	resp.Diagnostics.Append(setBucketInfoState(ctx, info, &state)...)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	newState := plan
+	resp.Diagnostics.Append(setBucketInfoState(ctx, info, &newState)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
 
 func (r *bucketResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -283,6 +284,9 @@ func (r *bucketResource) Delete(ctx context.Context, req resource.DeleteRequest,
 
 	tflog.Info(ctx, "deleting bucket", map[string]any{"id": state.ID.ValueString()})
 	if err := r.client.DeleteBucket(ctx, state.ID.ValueString()); err != nil {
+		if apiErr, ok := err.(*garage.APIError); ok && apiErr.StatusCode == 404 {
+			return
+		}
 		resp.Diagnostics.AddError("Delete Bucket Failed", err.Error())
 	}
 }
