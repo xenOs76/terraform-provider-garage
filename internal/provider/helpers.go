@@ -120,26 +120,35 @@ func hasWebsiteSettings(model bucketResourceModel) bool {
 		(!model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown())
 }
 
-func websiteAccessFromModel(model bucketResourceModel) (*garage.UpdateBucketWebsiteAccess, diag.Diagnostics) {
-	if !hasWebsiteSettings(model) {
+func websiteSettingsChanged(plan, state bucketResourceModel) bool {
+	return !plan.WebsiteEnabled.Equal(state.WebsiteEnabled) ||
+		!plan.WebsiteIndexDocument.Equal(state.WebsiteIndexDocument) ||
+		!plan.WebsiteErrorDocument.Equal(state.WebsiteErrorDocument) ||
+		!listAttrEqual(plan.WebsiteRoutingRules, state.WebsiteRoutingRules)
+}
+
+func listAttrEqual(a, b types.List) bool {
+	if a.IsNull() && b.IsNull() {
+		return true
+	}
+	return a.Equal(b)
+}
+
+func websiteAccessFromModel(plan, state bucketResourceModel) (*garage.UpdateBucketWebsiteAccess, diag.Diagnostics) {
+	if !hasWebsiteSettings(plan) {
+		return nil, nil
+	}
+	if !websiteSettingsChanged(plan, state) {
 		return nil, nil
 	}
 
 	var diags diag.Diagnostics
 
-	if !model.WebsiteEnabled.IsNull() && !model.WebsiteEnabled.ValueBool() {
-		if !model.WebsiteIndexDocument.IsNull() || !model.WebsiteErrorDocument.IsNull() ||
-			(!model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown()) {
-			diags.AddError(
-				"Invalid website configuration",
-				"website_index_document, website_error_document, and website_routing_rules cannot be set when website_enabled is false",
-			)
-			return nil, diags
-		}
+	if !plan.WebsiteEnabled.IsNull() && !plan.WebsiteEnabled.ValueBool() {
 		return &garage.UpdateBucketWebsiteAccess{Enabled: false}, diags
 	}
 
-	if model.WebsiteIndexDocument.IsNull() {
+	if plan.WebsiteIndexDocument.IsNull() {
 		diags.AddError(
 			"Invalid website configuration",
 			"website_index_document is required when website hosting is enabled",
@@ -148,14 +157,14 @@ func websiteAccessFromModel(model bucketResourceModel) (*garage.UpdateBucketWebs
 	}
 
 	website := &garage.UpdateBucketWebsiteAccess{Enabled: true}
-	v := model.WebsiteIndexDocument.ValueString()
+	v := plan.WebsiteIndexDocument.ValueString()
 	website.IndexDocument = &v
-	if !model.WebsiteErrorDocument.IsNull() {
-		v := model.WebsiteErrorDocument.ValueString()
+	if !plan.WebsiteErrorDocument.IsNull() {
+		v := plan.WebsiteErrorDocument.ValueString()
 		website.ErrorDocument = &v
 	}
-	if !model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown() {
-		raw, d := routingRulesToAPI(model.WebsiteRoutingRules)
+	if !plan.WebsiteRoutingRules.IsNull() && !plan.WebsiteRoutingRules.IsUnknown() {
+		raw, d := routingRulesToAPI(plan.WebsiteRoutingRules)
 		diags.Append(d...)
 		website.RoutingRules = raw
 	}
@@ -170,7 +179,7 @@ func buildUpdateBucketRequest(plan, state bucketResourceModel) (garage.UpdateBuc
 		req.Quotas = quotas
 	}
 
-	website, d := websiteAccessFromModel(plan)
+	website, d := websiteAccessFromModel(plan, state)
 	diags.Append(d...)
 	if website != nil {
 		req.WebsiteAccess = website
