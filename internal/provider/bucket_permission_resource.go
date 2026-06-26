@@ -68,16 +68,19 @@ func (r *bucketPermissionResource) Schema(_ context.Context, _ resource.SchemaRe
 				},
 			},
 			"read": schema.BoolAttribute{
-				Description: "Allow read access.",
+				Description: "Allow read access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.",
 				Optional:    true,
+				Computed:    true,
 			},
 			"write": schema.BoolAttribute{
-				Description: "Allow write access.",
+				Description: "Allow write access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.",
 				Optional:    true,
+				Computed:    true,
 			},
 			"owner": schema.BoolAttribute{
-				Description: "Grant owner access.",
+				Description: "Grant owner access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.",
 				Optional:    true,
+				Computed:    true,
 			},
 		},
 	}
@@ -99,12 +102,25 @@ func permissionID(bucketID, accessKeyID string) string {
 	return bucketID + "/" + accessKeyID
 }
 
+func boolOrFalse(v types.Bool) bool {
+	if v.IsNull() || v.IsUnknown() {
+		return false
+	}
+	return v.ValueBool()
+}
+
 func (r *bucketPermissionResource) desiredPerms(plan bucketPermissionResourceModel) garage.BucketKeyPerm {
 	return garage.BucketKeyPerm{
-		Read:  !plan.Read.IsNull() && plan.Read.ValueBool(),
-		Write: !plan.Write.IsNull() && plan.Write.ValueBool(),
-		Owner: !plan.Owner.IsNull() && plan.Owner.ValueBool(),
+		Read:  boolOrFalse(plan.Read),
+		Write: boolOrFalse(plan.Write),
+		Owner: boolOrFalse(plan.Owner),
 	}
+}
+
+func setPermissionFlagsFromPerms(model *bucketPermissionResourceModel, perms garage.BucketKeyPerm) {
+	model.Read = types.BoolValue(perms.Read)
+	model.Write = types.BoolValue(perms.Write)
+	model.Owner = types.BoolValue(perms.Owner)
 }
 
 func (r *bucketPermissionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -125,6 +141,7 @@ func (r *bucketPermissionResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	plan.ID = types.StringValue(permissionID(plan.BucketID.ValueString(), plan.AccessKeyID.ValueString()))
+	setPermissionFlagsFromPerms(&plan, perms)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -148,9 +165,9 @@ func (r *bucketPermissionResource) Read(ctx context.Context, req resource.ReadRe
 	found := false
 	for _, k := range info.Keys {
 		if k.AccessKeyID == state.AccessKeyID.ValueString() {
-			state.Read = optionalBoolFromAPI(state.Read, k.Permissions.Read)
-			state.Write = optionalBoolFromAPI(state.Write, k.Permissions.Write)
-			state.Owner = optionalBoolFromAPI(state.Owner, k.Permissions.Owner)
+			state.Read = types.BoolValue(k.Permissions.Read)
+			state.Write = types.BoolValue(k.Permissions.Write)
+			state.Owner = types.BoolValue(k.Permissions.Owner)
 			found = true
 			break
 		}
@@ -182,6 +199,7 @@ func (r *bucketPermissionResource) Update(ctx context.Context, req resource.Upda
 	}
 
 	plan.ID = types.StringValue(permissionID(plan.BucketID.ValueString(), plan.AccessKeyID.ValueString()))
+	setPermissionFlagsFromPerms(&plan, perms)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -192,10 +210,26 @@ func (r *bucketPermissionResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	perms := garage.BucketKeyPerm{
-		Read:  !state.Read.IsNull() && state.Read.ValueBool(),
-		Write: !state.Write.IsNull() && state.Write.ValueBool(),
-		Owner: !state.Owner.IsNull() && state.Owner.ValueBool(),
+	info, err := r.client.GetBucketInfo(ctx, state.BucketID.ValueString())
+	if err != nil {
+		if apiErr, ok := err.(*garage.APIError); ok && apiErr.StatusCode == 404 {
+			return
+		}
+		resp.Diagnostics.AddError("Revoke Bucket Permission Failed", err.Error())
+		return
+	}
+
+	var perms garage.BucketKeyPerm
+	found := false
+	for _, k := range info.Keys {
+		if k.AccessKeyID == state.AccessKeyID.ValueString() {
+			perms = k.Permissions
+			found = true
+			break
+		}
+	}
+	if !found {
+		return
 	}
 
 	tflog.Info(ctx, "revoking bucket permissions", map[string]any{

@@ -287,11 +287,14 @@ func TestAccBucketPermissionResource_import(t *testing.T) {
 				Config: testAccBucketPermissionConfig("tf-test-perm-import"),
 			},
 			{
-				ResourceName:            "garage_bucket_permission.test",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateIdFunc:       testAccPermissionImportID,
-				ImportStateVerifyIgnore: []string{"read", "write", "owner"},
+				ResourceName:      "garage_bucket_permission.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testAccPermissionImportID,
+			},
+			{
+				Config:   testAccBucketPermissionImportOnlyConfig("tf-test-perm-import"),
+				PlanOnly: true,
 			},
 		},
 	})
@@ -436,6 +439,23 @@ resource "garage_bucket_permission" "test" {
   access_key_id = garage_key.key.access_key_id
   read          = true
   write         = true
+}
+`
+}
+
+func testAccBucketPermissionImportOnlyConfig(alias string) string {
+	return testAccProviderConfig() + `
+resource "garage_bucket" "bucket" {
+  global_alias = "` + alias + `"
+}
+
+resource "garage_key" "key" {
+  name = "` + alias + `-key"
+}
+
+resource "garage_bucket_permission" "test" {
+  bucket_id     = garage_bucket.bucket.id
+  access_key_id = garage_key.key.access_key_id
 }
 `
 }
