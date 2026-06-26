@@ -17,10 +17,11 @@ in {
 
   # https://devenv.sh/packages/
   packages = with pkgs; [
+    garage-webui
     git
+    golangci-lint
     jq
     opentofu
-    garage-webui
     xdg-utils
   ];
 

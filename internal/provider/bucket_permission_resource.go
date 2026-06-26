@@ -15,6 +15,9 @@ import (
 	"github.com/xenos76/terraform-provider-garage/internal/garage"
 )
 
+const bucketPermissionFlagDesc = "When omitted from configuration, reflects the current API value. " +
+	"On create, omitted flags are treated as false."
+
 var (
 	_ resource.Resource                = &bucketPermissionResource{}
 	_ resource.ResourceWithImportState = &bucketPermissionResource{}
@@ -68,17 +71,17 @@ func (r *bucketPermissionResource) Schema(_ context.Context, _ resource.SchemaRe
 				},
 			},
 			"read": schema.BoolAttribute{
-				Description: "Allow read access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.",
+				Description: "Allow read access. " + bucketPermissionFlagDesc,
 				Optional:    true,
 				Computed:    true,
 			},
 			"write": schema.BoolAttribute{
-				Description: "Allow write access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.",
+				Description: "Allow write access. " + bucketPermissionFlagDesc,
 				Optional:    true,
 				Computed:    true,
 			},
 			"owner": schema.BoolAttribute{
-				Description: "Grant owner access. When omitted from configuration, reflects the current API value. On create, omitted flags are treated as false.",
+				Description: "Grant owner access. " + bucketPermissionFlagDesc,
 				Optional:    true,
 				Computed:    true,
 			},

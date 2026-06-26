@@ -150,32 +150,7 @@ func TestBucketPermissionResource_CreateOnlyRead(t *testing.T) {
 		}},
 	}
 	var allowCalls, denyCalls int
-	handler := func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v2/GetBucketInfo":
-			_ = json.NewEncoder(w).Encode(bucket)
-		case "/v2/AllowBucketKey":
-			allowCalls++
-			var req garage.BucketKeyPermChangeRequest
-			_ = json.NewDecoder(r.Body).Decode(&req)
-			if req.Permissions.Read {
-				bucket.Keys[0].Permissions.Read = true
-			}
-			if req.Permissions.Write {
-				bucket.Keys[0].Permissions.Write = true
-			}
-			if req.Permissions.Owner {
-				bucket.Keys[0].Permissions.Owner = true
-			}
-			_ = json.NewEncoder(w).Encode(bucket)
-		case "/v2/DenyBucketKey":
-			denyCalls++
-			_ = json.NewEncoder(w).Encode(bucket)
-		default:
-			http.NotFound(w, r)
-		}
-	}
-	client := testGarageClient(t, handler)
+	client := testGarageClient(t, bucketPermissionAllowDenyHandler(&bucket, &allowCalls, &denyCalls))
 
 	r := NewBucketPermissionResource()
 	s := testResourceSchema(t, r)
