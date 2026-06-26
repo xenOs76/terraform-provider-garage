@@ -122,7 +122,8 @@ docs: build check-docs-tool
 		exit 1; \
 	fi; \
 	echo "$$schema_json" | \
-		jq '(.provider_schemas | to_entries | .[0]) as $$e | .provider_schemas["$(DOCS_PROVIDER_NAME)"] = $$e.value' \
+		jq --arg addr "$$addr" --arg name "$(DOCS_PROVIDER_NAME)" \
+			'.provider_schemas[$$name] = .provider_schemas[$$addr]' \
 		> "$(DOCS_SCHEMA)"; \
 	$(TFPLUGINDOCS) generate -provider-name garage --providers-schema "$(DOCS_SCHEMA)"
 
