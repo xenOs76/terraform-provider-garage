@@ -570,6 +570,36 @@ func TestBuildUpdateBucketRequest_indexOnly(t *testing.T) {
 	}
 }
 
+func TestBuildUpdateBucketRequest_corsOnlyPreservesQuotas(t *testing.T) {
+	t.Parallel()
+
+	corsListType := types.ObjectType{AttrTypes: corsRuleAttrTypes}
+	rule := types.ObjectValueMust(corsRuleAttrTypes, map[string]attr.Value{
+		"id":              types.StringValue("rule1"),
+		"allowed_headers": types.ListValueMust(types.StringType, []attr.Value{types.StringValue("*")}),
+		"allowed_methods": types.ListValueMust(types.StringType, []attr.Value{types.StringValue("GET")}),
+		"allowed_origins": types.ListValueMust(types.StringType, []attr.Value{types.StringValue("*")}),
+		"expose_headers":  types.ListNull(types.StringType),
+		"max_age_seconds": types.Int64Value(3600),
+	})
+	corsRules := types.ListValueMust(corsListType, []attr.Value{rule})
+
+	state := bucketResourceModel{MaxSize: types.Int64Value(5000)}
+	plan := state
+	plan.CorsRules = corsRules
+
+	req, diags := buildUpdateBucketRequest(plan, state)
+	if diags.HasError() {
+		t.Fatalf("diags: %v", diags)
+	}
+	if req.Quotas != nil {
+		t.Fatal("expected no quotas in request when quotas are unchanged")
+	}
+	if req.CorsRules == nil {
+		t.Fatal("expected cors rules in request")
+	}
+}
+
 func TestBuildUpdateBucketRequest_corsOnlyPreservesWebsite(t *testing.T) {
 	t.Parallel()
 

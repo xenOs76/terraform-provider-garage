@@ -92,7 +92,15 @@ func bucketHadQuotas(state bucketResourceModel) bool {
 	return !state.MaxSize.IsNull() || !state.MaxObjects.IsNull()
 }
 
+func bucketQuotasChanged(plan, state bucketResourceModel) bool {
+	return !plan.MaxSize.Equal(state.MaxSize) || !plan.MaxObjects.Equal(state.MaxObjects)
+}
+
 func bucketQuotasFromModel(plan, state bucketResourceModel) *garage.UpdateBucketQuotas {
+	if !bucketQuotasChanged(plan, state) {
+		return nil
+	}
+
 	bothNull := plan.MaxSize.IsNull() && plan.MaxObjects.IsNull()
 	if bothNull {
 		if bucketHadQuotas(state) {
