@@ -1,0 +1,517 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/xenos76/terraform-provider-garage/internal/garage"
+)
+
+// optionalBoolFromAPI keeps null when the user did not set the attribute
+// and the API value is the zero value (false).
+func optionalBoolFromAPI(configured types.Bool, apiValue bool) types.Bool {
+	if configured.IsNull() && !apiValue {
+		return types.BoolNull()
+	}
+	return types.BoolValue(apiValue)
+}
+
+// optionalListFromAPI keeps null when the user did not set the attribute
+// and the API value is null or an empty list.
+func optionalListFromAPI(ctx context.Context, configured types.List, apiList types.List) types.List {
+	if !configured.IsNull() || apiList.IsUnknown() {
+		return apiList
+	}
+	if apiList.IsNull() || len(apiList.Elements()) == 0 {
+		return types.ListNull(apiList.ElementType(ctx))
+	}
+	return apiList
+}
+
+func setBucketInfoState(ctx context.Context, info *garage.BucketInfo, model *bucketResourceModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	model.ID = types.StringValue(info.ID)
+	model.Created = types.StringValue(info.Created)
+	model.Objects = types.Int64Value(info.Objects)
+	model.Bytes = types.Int64Value(info.Bytes)
+	model.UnfinishedUploads = types.Int64Value(info.UnfinishedUploads)
+	model.WebsiteEnabled = optionalBoolFromAPI(model.WebsiteEnabled, info.WebsiteAccess)
+
+	if len(info.GlobalAliases) > 0 && (model.GlobalAlias.IsNull() || model.GlobalAlias.IsUnknown()) {
+		model.GlobalAlias = types.StringValue(info.GlobalAliases[0])
+	}
+
+	if info.Quotas.MaxSize != nil {
+		model.MaxSize = types.Int64Value(*info.Quotas.MaxSize)
+	} else {
+		model.MaxSize = types.Int64Null()
+	}
+	if info.Quotas.MaxObjects != nil {
+		model.MaxObjects = types.Int64Value(*info.Quotas.MaxObjects)
+	} else {
+		model.MaxObjects = types.Int64Null()
+	}
+
+	if info.WebsiteConfig != nil {
+		model.WebsiteIndexDocument = types.StringValue(info.WebsiteConfig.IndexDocument)
+		if info.WebsiteConfig.ErrorDocument != nil {
+			model.WebsiteErrorDocument = types.StringValue(*info.WebsiteConfig.ErrorDocument)
+		} else {
+			model.WebsiteErrorDocument = types.StringNull()
+		}
+		configuredRoutingRules := model.WebsiteRoutingRules
+		var rrDiags diag.Diagnostics
+		model.WebsiteRoutingRules, rrDiags = routingRulesFromAPI(ctx, info.WebsiteConfig.RoutingRules, configuredRoutingRules)
+		diags.Append(rrDiags...)
+	} else {
+		model.WebsiteIndexDocument = types.StringNull()
+		model.WebsiteErrorDocument = types.StringNull()
+		model.WebsiteRoutingRules = types.ListNull(websiteRoutingRuleAttrType)
+	}
+
+	configuredCorsRules := model.CorsRules
+	configuredLifecycleRules := model.LifecycleRules
+	var corsDiags, lcDiags diag.Diagnostics
+	model.CorsRules, corsDiags = corsRulesFromRaw(ctx, info.CorsRules, configuredCorsRules)
+	diags.Append(corsDiags...)
+	model.LifecycleRules, lcDiags = lifecycleRulesFromRaw(ctx, info.LifecycleRules, configuredLifecycleRules)
+	diags.Append(lcDiags...)
+
+	return diags
+}
+
+func bucketQuotasFromModel(model bucketResourceModel) *garage.BucketQuotas {
+	if model.MaxSize.IsNull() && model.MaxObjects.IsNull() {
+		return nil
+	}
+	quotas := &garage.BucketQuotas{}
+	if !model.MaxSize.IsNull() {
+		v := model.MaxSize.ValueInt64()
+		quotas.MaxSize = &v
+	}
+	if !model.MaxObjects.IsNull() {
+		v := model.MaxObjects.ValueInt64()
+		quotas.MaxObjects = &v
+	}
+	return quotas
+}
+
+func websiteAccessFromModel(model bucketResourceModel) (*garage.UpdateBucketWebsiteAccess, diag.Diagnostics) {
+	if model.WebsiteEnabled.IsNull() {
+		return nil, nil
+	}
+	var diags diag.Diagnostics
+	website := &garage.UpdateBucketWebsiteAccess{
+		Enabled: model.WebsiteEnabled.ValueBool(),
+	}
+	if !model.WebsiteIndexDocument.IsNull() {
+		v := model.WebsiteIndexDocument.ValueString()
+		website.IndexDocument = &v
+	}
+	if !model.WebsiteErrorDocument.IsNull() {
+		v := model.WebsiteErrorDocument.ValueString()
+		website.ErrorDocument = &v
+	}
+	if !model.WebsiteRoutingRules.IsNull() && !model.WebsiteRoutingRules.IsUnknown() {
+		raw, d := routingRulesToAPI(model.WebsiteRoutingRules)
+		diags.Append(d...)
+		website.RoutingRules = raw
+	}
+	return website, diags
+}
+
+func buildUpdateBucketRequest(model bucketResourceModel) (garage.UpdateBucketRequest, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	req := garage.UpdateBucketRequest{}
+
+	if quotas := bucketQuotasFromModel(model); quotas != nil {
+		req.Quotas = quotas
+	}
+
+	website, d := websiteAccessFromModel(model)
+	diags.Append(d...)
+	if website != nil {
+		req.WebsiteAccess = website
+	}
+
+	if !model.CorsRules.IsNull() && !model.CorsRules.IsUnknown() {
+		raw, d := corsRulesToAPI(model.CorsRules)
+		diags.Append(d...)
+		req.CorsRules = raw
+	}
+
+	if !model.LifecycleRules.IsNull() && !model.LifecycleRules.IsUnknown() {
+		raw, d := lifecycleRulesToAPI(model.LifecycleRules)
+		diags.Append(d...)
+		req.LifecycleRules = raw
+	}
+
+	return req, diags
+}
+
+var corsRuleAttrTypes = map[string]attr.Type{
+	"id":              types.StringType,
+	"allowed_headers": types.ListType{ElemType: types.StringType},
+	"allowed_methods": types.ListType{ElemType: types.StringType},
+	"allowed_origins": types.ListType{ElemType: types.StringType},
+	"expose_headers":  types.ListType{ElemType: types.StringType},
+	"max_age_seconds": types.Int64Type,
+}
+
+var lifecycleRuleAttrTypes = map[string]attr.Type{
+	"id":     types.StringType,
+	"status": types.StringType,
+	"filter": types.ObjectType{AttrTypes: map[string]attr.Type{
+		"prefix": types.StringType,
+	}},
+	"expiration": types.ObjectType{AttrTypes: map[string]attr.Type{
+		"days": types.Int64Type,
+	}},
+	"abort_incomplete_multipart_upload": types.ObjectType{AttrTypes: map[string]attr.Type{
+		"days_after_initiation": types.Int64Type,
+	}},
+}
+
+var websiteRoutingRuleAttrType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"condition": types.ObjectType{AttrTypes: map[string]attr.Type{
+		"http_error_code_returned_equals": types.Int64Type,
+		"key_prefix_equals":               types.StringType,
+	}},
+	"redirect": types.ObjectType{AttrTypes: map[string]attr.Type{
+		"host_name":               types.StringType,
+		"http_redirect_code":      types.Int64Type,
+		"protocol":                types.StringType,
+		"replace_key_prefix_with": types.StringType,
+		"replace_key_with":        types.StringType,
+	}},
+}}
+
+func stringListFromStrings(vals []string) types.List {
+	if len(vals) == 0 {
+		return types.ListNull(types.StringType)
+	}
+	elems := make([]attr.Value, len(vals))
+	for i, v := range vals {
+		elems[i] = types.StringValue(v)
+	}
+	return types.ListValueMust(types.StringType, elems)
+}
+
+func stringsFromStringList(list types.List) []string {
+	if list.IsNull() || list.IsUnknown() {
+		return nil
+	}
+	var out []string
+	for _, e := range list.Elements() {
+		out = append(out, e.(basetypes.StringValue).ValueString())
+	}
+	return out
+}
+
+func corsRulesFromRaw(ctx context.Context, raw json.RawMessage, configured types.List) (types.List, diag.Diagnostics) {
+	corsListType := types.ObjectType{AttrTypes: corsRuleAttrTypes}
+	if len(raw) == 0 || string(raw) == "null" {
+		return optionalListFromAPI(ctx, configured, types.ListNull(corsListType)), nil
+	}
+	var rules []garage.CorsRule
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Decoding CORS Rules", err.Error())
+		return types.ListUnknown(types.ObjectType{AttrTypes: corsRuleAttrTypes}), diags
+	}
+	elems := make([]attr.Value, 0, len(rules))
+	for _, r := range rules {
+		var idAttr attr.Value = types.StringNull()
+		if r.ID != nil {
+			if id := toString(r.ID); id != "" {
+				idAttr = types.StringValue(id)
+			}
+		}
+		obj, d := types.ObjectValue(corsRuleAttrTypes, map[string]attr.Value{
+			"id":              idAttr,
+			"allowed_headers": stringListFromStrings(r.AllowedHeaders),
+			"allowed_methods": stringListFromStrings(r.AllowedMethods),
+			"allowed_origins": stringListFromStrings(r.AllowedOrigins),
+			"expose_headers":  stringListFromStrings(r.ExposeHeaders),
+			"max_age_seconds": int64Attr(r.MaxAgeSeconds),
+		})
+		if d.HasError() {
+			return types.ListUnknown(types.ObjectType{AttrTypes: corsRuleAttrTypes}), d
+		}
+		elems = append(elems, obj)
+	}
+	list, d := types.ListValue(corsListType, elems)
+	return optionalListFromAPI(ctx, configured, list), d
+}
+
+func corsRulesToAPI(list types.List) (json.RawMessage, diag.Diagnostics) {
+	if list.IsNull() {
+		return json.RawMessage("null"), nil
+	}
+	var rules []garage.CorsRule
+	for _, e := range list.Elements() {
+		obj := e.(basetypes.ObjectValue)
+		attrs := obj.Attributes()
+		rule := garage.CorsRule{
+			AllowedMethods: stringsFromStringList(attrs["allowed_methods"].(basetypes.ListValue)),
+			AllowedOrigins: stringsFromStringList(attrs["allowed_origins"].(basetypes.ListValue)),
+			AllowedHeaders: stringsFromStringList(attrs["allowed_headers"].(basetypes.ListValue)),
+			ExposeHeaders:  stringsFromStringList(attrs["expose_headers"].(basetypes.ListValue)),
+		}
+		if id := attrs["id"].(basetypes.StringValue); !id.IsNull() && id.ValueString() != "" {
+			rule.ID = id.ValueString()
+		}
+		if maxAge := attrs["max_age_seconds"].(basetypes.Int64Value); !maxAge.IsNull() {
+			v := maxAge.ValueInt64()
+			rule.MaxAgeSeconds = &v
+		}
+		rules = append(rules, rule)
+	}
+	data, err := json.Marshal(rules)
+	if err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Encoding CORS Rules", err.Error())
+		return nil, diags
+	}
+	return data, nil
+}
+
+func lifecycleRuleObjectFromAPI(r garage.LifecycleRule) attr.Value {
+	var idAttr attr.Value = types.StringNull()
+	if r.ID != nil {
+		if id := toString(r.ID); id != "" {
+			idAttr = types.StringValue(id)
+		}
+	}
+	filterObj := types.ObjectNull(map[string]attr.Type{"prefix": types.StringType})
+	if r.Filter != nil && r.Filter.Prefix != nil {
+		filterObj = types.ObjectValueMust(map[string]attr.Type{"prefix": types.StringType}, map[string]attr.Value{
+			"prefix": types.StringValue(*r.Filter.Prefix),
+		})
+	}
+	expObj := types.ObjectNull(map[string]attr.Type{"days": types.Int64Type})
+	if r.Expiration != nil && r.Expiration.Days != nil {
+		expObj = types.ObjectValueMust(map[string]attr.Type{"days": types.Int64Type}, map[string]attr.Value{
+			"days": types.Int64Value(*r.Expiration.Days),
+		})
+	}
+	abortObj := types.ObjectNull(map[string]attr.Type{"days_after_initiation": types.Int64Type})
+	if r.AbortIncompleteMultipartUpload != nil && r.AbortIncompleteMultipartUpload.DaysAfterInitiation != nil {
+		days := r.AbortIncompleteMultipartUpload.DaysAfterInitiation
+		abortObj = types.ObjectValueMust(
+			map[string]attr.Type{"days_after_initiation": types.Int64Type},
+			map[string]attr.Value{"days_after_initiation": types.Int64Value(*days)},
+		)
+	}
+	return types.ObjectValueMust(lifecycleRuleAttrTypes, map[string]attr.Value{
+		"id": idAttr, "status": types.StringValue(r.Status),
+		"filter": filterObj, "expiration": expObj,
+		"abort_incomplete_multipart_upload": abortObj,
+	})
+}
+
+func lifecycleRulesFromRaw(ctx context.Context, raw json.RawMessage, configured types.List) (types.List, diag.Diagnostics) {
+	lifecycleListType := types.ObjectType{AttrTypes: lifecycleRuleAttrTypes}
+	if len(raw) == 0 || string(raw) == "null" {
+		return optionalListFromAPI(ctx, configured, types.ListNull(lifecycleListType)), nil
+	}
+	var rules []garage.LifecycleRule
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Decoding Lifecycle Rules", err.Error())
+		return types.ListUnknown(types.ObjectType{AttrTypes: lifecycleRuleAttrTypes}), diags
+	}
+	elems := make([]attr.Value, 0, len(rules))
+	for _, r := range rules {
+		elems = append(elems, lifecycleRuleObjectFromAPI(r))
+	}
+	list, d := types.ListValue(lifecycleListType, elems)
+	return optionalListFromAPI(ctx, configured, list), d
+}
+
+func lifecycleRuleToAPI(attrs map[string]attr.Value) garage.LifecycleRule {
+	rule := garage.LifecycleRule{
+		Status: attrs["status"].(basetypes.StringValue).ValueString(),
+	}
+	if id := attrs["id"].(basetypes.StringValue); !id.IsNull() && id.ValueString() != "" {
+		rule.ID = id.ValueString()
+	}
+	if filter := attrs["filter"].(basetypes.ObjectValue); !filter.IsNull() {
+		fa := filter.Attributes()
+		if prefix := fa["prefix"].(basetypes.StringValue); !prefix.IsNull() {
+			p := prefix.ValueString()
+			rule.Filter = &garage.LifecycleFilter{Prefix: &p}
+		}
+	}
+	if exp := attrs["expiration"].(basetypes.ObjectValue); !exp.IsNull() {
+		ea := exp.Attributes()
+		if days := ea["days"].(basetypes.Int64Value); !days.IsNull() {
+			d := days.ValueInt64()
+			rule.Expiration = &garage.LifecycleExpiration{Days: &d}
+		}
+	}
+	if abort := attrs["abort_incomplete_multipart_upload"].(basetypes.ObjectValue); !abort.IsNull() {
+		aa := abort.Attributes()
+		if days := aa["days_after_initiation"].(basetypes.Int64Value); !days.IsNull() {
+			d := days.ValueInt64()
+			rule.AbortIncompleteMultipartUpload = &garage.LifecycleAbortIncompleteMPU{DaysAfterInitiation: &d}
+		}
+	}
+	return rule
+}
+
+func lifecycleRulesToAPI(list types.List) (json.RawMessage, diag.Diagnostics) {
+	if list.IsNull() {
+		return json.RawMessage("null"), nil
+	}
+	var rules []garage.LifecycleRule
+	for _, e := range list.Elements() {
+		obj := e.(basetypes.ObjectValue)
+		rules = append(rules, lifecycleRuleToAPI(obj.Attributes()))
+	}
+	data, err := json.Marshal(rules)
+	if err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Encoding Lifecycle Rules", err.Error())
+		return nil, diags
+	}
+	return data, nil
+}
+
+func routingRulesFromAPI(ctx context.Context, raw json.RawMessage, configured types.List) (types.List, diag.Diagnostics) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return optionalListFromAPI(ctx, configured, types.ListNull(websiteRoutingRuleAttrType)), nil
+	}
+	var rules []garage.WebsiteRoutingRule
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Decoding Website Routing Rules", err.Error())
+		return types.ListUnknown(websiteRoutingRuleAttrType), diags
+	}
+	elems := make([]attr.Value, 0, len(rules))
+	for _, r := range rules {
+		condObj := types.ObjectNull(map[string]attr.Type{
+			"http_error_code_returned_equals": types.Int64Type,
+			"key_prefix_equals":               types.StringType,
+		})
+		if r.Condition != nil {
+			condObj = types.ObjectValueMust(map[string]attr.Type{
+				"http_error_code_returned_equals": types.Int64Type,
+				"key_prefix_equals":               types.StringType,
+			}, map[string]attr.Value{
+				"http_error_code_returned_equals": int64Attr(r.Condition.HttpErrorCodeReturnedEquals),
+				"key_prefix_equals":               stringAttr(r.Condition.KeyPrefixEquals),
+			})
+		}
+		redirObj := types.ObjectValueMust(map[string]attr.Type{
+			"host_name": types.StringType, "http_redirect_code": types.Int64Type,
+			"protocol": types.StringType, "replace_key_prefix_with": types.StringType,
+			"replace_key_with": types.StringType,
+		}, map[string]attr.Value{
+			"host_name":               stringAttr(r.Redirect.HostName),
+			"http_redirect_code":      int64Attr(r.Redirect.HttpRedirectCode),
+			"protocol":                stringAttr(r.Redirect.Protocol),
+			"replace_key_prefix_with": stringAttr(r.Redirect.ReplaceKeyPrefixWith),
+			"replace_key_with":        stringAttr(r.Redirect.ReplaceKeyWith),
+		})
+		obj := types.ObjectValueMust(websiteRoutingRuleAttrType.AttrTypes, map[string]attr.Value{
+			"condition": condObj,
+			"redirect":  redirObj,
+		})
+		elems = append(elems, obj)
+	}
+	list, d := types.ListValue(websiteRoutingRuleAttrType, elems)
+	return optionalListFromAPI(ctx, configured, list), d
+}
+
+func routingRuleToAPI(attrs map[string]attr.Value) garage.WebsiteRoutingRule {
+	rule := garage.WebsiteRoutingRule{}
+	if cond := attrs["condition"].(basetypes.ObjectValue); !cond.IsNull() {
+		ca := cond.Attributes()
+		rule.Condition = &garage.WebsiteCondition{}
+		if code := ca["http_error_code_returned_equals"].(basetypes.Int64Value); !code.IsNull() {
+			v := code.ValueInt64()
+			rule.Condition.HttpErrorCodeReturnedEquals = &v
+		}
+		if prefix := ca["key_prefix_equals"].(basetypes.StringValue); !prefix.IsNull() {
+			v := prefix.ValueString()
+			rule.Condition.KeyPrefixEquals = &v
+		}
+	}
+	ra := attrs["redirect"].(basetypes.ObjectValue).Attributes()
+	rule.Redirect = garage.WebsiteRedirect{}
+	if v := ra["host_name"].(basetypes.StringValue); !v.IsNull() {
+		s := v.ValueString()
+		rule.Redirect.HostName = &s
+	}
+	if v := ra["http_redirect_code"].(basetypes.Int64Value); !v.IsNull() {
+		n := v.ValueInt64()
+		rule.Redirect.HttpRedirectCode = &n
+	}
+	if v := ra["protocol"].(basetypes.StringValue); !v.IsNull() {
+		s := v.ValueString()
+		rule.Redirect.Protocol = &s
+	}
+	if v := ra["replace_key_prefix_with"].(basetypes.StringValue); !v.IsNull() {
+		s := v.ValueString()
+		rule.Redirect.ReplaceKeyPrefixWith = &s
+	}
+	if v := ra["replace_key_with"].(basetypes.StringValue); !v.IsNull() {
+		s := v.ValueString()
+		rule.Redirect.ReplaceKeyWith = &s
+	}
+	return rule
+}
+
+func routingRulesToAPI(list types.List) (json.RawMessage, diag.Diagnostics) {
+	if list.IsNull() {
+		return nil, nil
+	}
+	var rules []garage.WebsiteRoutingRule
+	for _, e := range list.Elements() {
+		obj := e.(basetypes.ObjectValue)
+		rules = append(rules, routingRuleToAPI(obj.Attributes()))
+	}
+	data, err := json.Marshal(rules)
+	if err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Encoding Website Routing Rules", err.Error())
+		return nil, diags
+	}
+	return data, nil
+}
+
+func int64Attr(v *int64) attr.Value {
+	if v == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(*v)
+}
+
+func stringAttr(v *string) attr.Value {
+	if v == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(*v)
+}
+
+func toString(v interface{}) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	default:
+		return ""
+	}
+}
+
+func bucketNeedsPolicyUpdate(model bucketResourceModel) bool {
+	return !model.MaxSize.IsNull() || !model.MaxObjects.IsNull() ||
+		!model.WebsiteEnabled.IsNull() ||
+		(!model.CorsRules.IsNull() && !model.CorsRules.IsUnknown()) ||
+		(!model.LifecycleRules.IsNull() && !model.LifecycleRules.IsUnknown())
+}

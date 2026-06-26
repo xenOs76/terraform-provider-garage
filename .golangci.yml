@@ -1,0 +1,83 @@
+---
+version: "2"
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - cyclop
+    - err113
+    - errcheck
+    - gocognit
+    - gocyclo
+    - gosec
+    - govet
+    - ineffassign
+    - loggercheck
+    - misspell
+    - mnd
+    - revive
+    - staticcheck
+    - unconvert
+    - unused
+
+  exclusions:
+    rules:
+      - path: internal/garage/types\.go
+        linters:
+          - revive
+        text: max-public-structs
+
+  settings:
+    gocyclo:
+      min-complexity: 15
+    cyclop:
+      max-complexity: 15
+    gocognit:
+      min-complexity: 15
+
+    revive:
+      enable-all-rules: true
+      severity: warning
+      rules:
+        - name: add-constant
+          severity: warning
+          disabled: true
+        - name: exported
+          disabled: false
+        - name: line-length-limit
+          severity: warning
+          disabled: false
+          arguments: [150]
+        - name: cognitive-complexity
+          disabled: true
+        - name: cyclomatic
+          disabled: true
+        - name: unhandled-error
+          severity: warning
+          disabled: false
+        # Plugin Framework method signatures require named receivers and API DTOs mirror JSON.
+        - name: unused-receiver
+          disabled: true
+        - name: var-naming
+          disabled: true
+        - name: use-any
+          disabled: true
+        - name: flag-parameter
+          disabled: true
+        - name: unchecked-type-assertion
+          disabled: true
+        - name: function-length
+          disabled: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+    - goimports
