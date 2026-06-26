@@ -85,17 +85,26 @@ func setBucketInfoState(ctx context.Context, info *garage.BucketInfo, model *buc
 	return diags
 }
 
-func bucketQuotasFromModel(model bucketResourceModel) *garage.BucketQuotas {
-	if model.MaxSize.IsNull() && model.MaxObjects.IsNull() {
+func bucketHadQuotas(state bucketResourceModel) bool {
+	return !state.MaxSize.IsNull() || !state.MaxObjects.IsNull()
+}
+
+func bucketQuotasFromModel(plan, state bucketResourceModel) *garage.UpdateBucketQuotas {
+	bothNull := plan.MaxSize.IsNull() && plan.MaxObjects.IsNull()
+	if bothNull {
+		if bucketHadQuotas(state) {
+			return &garage.UpdateBucketQuotas{}
+		}
 		return nil
 	}
-	quotas := &garage.BucketQuotas{}
-	if !model.MaxSize.IsNull() {
-		v := model.MaxSize.ValueInt64()
+
+	quotas := &garage.UpdateBucketQuotas{}
+	if !plan.MaxSize.IsNull() {
+		v := plan.MaxSize.ValueInt64()
 		quotas.MaxSize = &v
 	}
-	if !model.MaxObjects.IsNull() {
-		v := model.MaxObjects.ValueInt64()
+	if !plan.MaxObjects.IsNull() {
+		v := plan.MaxObjects.ValueInt64()
 		quotas.MaxObjects = &v
 	}
 	return quotas
@@ -150,28 +159,28 @@ func websiteAccessFromModel(model bucketResourceModel) (*garage.UpdateBucketWebs
 	return website, diags
 }
 
-func buildUpdateBucketRequest(model bucketResourceModel) (garage.UpdateBucketRequest, diag.Diagnostics) {
+func buildUpdateBucketRequest(plan, state bucketResourceModel) (garage.UpdateBucketRequest, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	req := garage.UpdateBucketRequest{}
 
-	if quotas := bucketQuotasFromModel(model); quotas != nil {
+	if quotas := bucketQuotasFromModel(plan, state); quotas != nil {
 		req.Quotas = quotas
 	}
 
-	website, d := websiteAccessFromModel(model)
+	website, d := websiteAccessFromModel(plan)
 	diags.Append(d...)
 	if website != nil {
 		req.WebsiteAccess = website
 	}
 
-	if !model.CorsRules.IsNull() && !model.CorsRules.IsUnknown() {
-		raw, d := corsRulesToAPI(model.CorsRules)
+	if !plan.CorsRules.IsNull() && !plan.CorsRules.IsUnknown() {
+		raw, d := corsRulesToAPI(plan.CorsRules)
 		diags.Append(d...)
 		req.CorsRules = raw
 	}
 
-	if !model.LifecycleRules.IsNull() && !model.LifecycleRules.IsUnknown() {
-		raw, d := lifecycleRulesToAPI(model.LifecycleRules)
+	if !plan.LifecycleRules.IsNull() && !plan.LifecycleRules.IsUnknown() {
+		raw, d := lifecycleRulesToAPI(plan.LifecycleRules)
 		diags.Append(d...)
 		req.LifecycleRules = raw
 	}

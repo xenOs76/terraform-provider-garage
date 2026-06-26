@@ -2,16 +2,6 @@
 
 Prioritized issues from the [compliance review](compliance-review.md). Publishing and infrastructure tasks live in [TODO.md](TODO.md).
 
-## High priority
-
-### 1. Quota updates may fail API validation
-
-**Location:** `internal/provider/helpers.go` — `buildUpdateBucketRequest`
-
-**Problem:** The [Garage Update Bucket API](https://garagehq.deuxfleurs.fr/documentation/reference-manual/admin-api/) states that when updating quotas, **both** `maxSize` and `maxObjects` must be specified. Setting both to `null` removes quotas. The provider only sends fields the user configured, which can cause API errors when updating a single quota field.
-
-**Fix:** When either `max_size` or `max_objects` is set in config, always send both in `UpdateBucketRequest.Quotas` (use explicit null/unlimited semantics from state for the unset field). When clearing quotas, send both as null.
-
 ## Medium priority
 
 ### 2. `GetBucketInfo` should support `globalAlias` query param

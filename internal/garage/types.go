@@ -15,6 +15,13 @@ type BucketQuotas struct {
 	MaxSize    *int64 `json:"maxSize,omitempty"`
 }
 
+// UpdateBucketQuotas is the quotas field for UpdateBucket requests.
+// Both fields are always marshaled (null means unlimited or cleared).
+type UpdateBucketQuotas struct {
+	MaxObjects *int64 `json:"maxObjects"`
+	MaxSize    *int64 `json:"maxSize"`
+}
+
 // BucketLocalAlias is a key-scoped bucket alias.
 type BucketLocalAlias struct {
 	AccessKeyID string `json:"accessKeyId"`
@@ -80,7 +87,7 @@ type UpdateBucketWebsiteAccess struct {
 type UpdateBucketRequest struct {
 	CorsRules      json.RawMessage            `json:"corsRules,omitempty"`
 	LifecycleRules json.RawMessage            `json:"lifecycleRules,omitempty"`
-	Quotas         *BucketQuotas              `json:"quotas,omitempty"`
+	Quotas         *UpdateBucketQuotas        `json:"quotas,omitempty"`
 	WebsiteAccess  *UpdateBucketWebsiteAccess `json:"websiteAccess,omitempty"`
 }
 

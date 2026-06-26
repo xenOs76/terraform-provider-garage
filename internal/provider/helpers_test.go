@@ -332,28 +332,93 @@ func TestRoutingRulesToAPI(t *testing.T) {
 func TestBuildUpdateBucketRequest(t *testing.T) {
 	t.Parallel()
 
-	model := bucketResourceModel{
+	plan := bucketResourceModel{
 		MaxSize:              types.Int64Value(1000),
 		WebsiteEnabled:       types.BoolValue(true),
 		WebsiteIndexDocument: types.StringValue("index.html"),
 	}
-	req, diags := buildUpdateBucketRequest(model)
+	req, diags := buildUpdateBucketRequest(plan, bucketResourceModel{})
 	if diags.HasError() {
 		t.Fatalf("diags: %v", diags)
 	}
 	if req.Quotas == nil || req.Quotas.MaxSize == nil {
 		t.Fatal("expected quotas")
 	}
+	if req.Quotas.MaxObjects != nil {
+		t.Fatal("expected max_objects null in request")
+	}
+	raw, err := json.Marshal(req.Quotas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"maxObjects":null,"maxSize":1000}` && string(raw) != `{"maxSize":1000,"maxObjects":null}` {
+		t.Fatalf("expected explicit null maxObjects, got %s", raw)
+	}
 	if req.WebsiteAccess == nil || !req.WebsiteAccess.Enabled {
 		t.Fatal("expected website access")
+	}
+}
+
+func TestBuildUpdateBucketRequest_maxObjectsOnly(t *testing.T) {
+	t.Parallel()
+
+	plan := bucketResourceModel{MaxObjects: types.Int64Value(1000)}
+	req, diags := buildUpdateBucketRequest(plan, bucketResourceModel{})
+	if diags.HasError() {
+		t.Fatalf("diags: %v", diags)
+	}
+	if req.Quotas == nil || req.Quotas.MaxObjects == nil {
+		t.Fatal("expected max_objects quota")
+	}
+	if req.Quotas.MaxSize != nil {
+		t.Fatal("expected max_size null in request")
+	}
+	raw, err := json.Marshal(req.Quotas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(raw)
+	if got != `{"maxObjects":1000,"maxSize":null}` && got != `{"maxSize":null,"maxObjects":1000}` {
+		t.Fatalf("expected both keys with maxSize null, got %s", got)
+	}
+}
+
+func TestBuildUpdateBucketRequest_clearQuotas(t *testing.T) {
+	t.Parallel()
+
+	state := bucketResourceModel{
+		MaxSize:    types.Int64Value(5000),
+		MaxObjects: types.Int64Value(1000),
+	}
+	req, diags := buildUpdateBucketRequest(bucketResourceModel{}, state)
+	if diags.HasError() {
+		t.Fatalf("diags: %v", diags)
+	}
+	if req.Quotas == nil {
+		t.Fatal("expected quotas clear block")
+	}
+	if req.Quotas.MaxSize != nil || req.Quotas.MaxObjects != nil {
+		t.Fatal("expected both quota pointers nil")
+	}
+}
+
+func TestBuildUpdateBucketRequest_noQuotaChange(t *testing.T) {
+	t.Parallel()
+
+	req, diags := buildUpdateBucketRequest(bucketResourceModel{}, bucketResourceModel{})
+	if diags.HasError() {
+		t.Fatalf("diags: %v", diags)
+	}
+	if req.Quotas != nil {
+		t.Fatal("expected no quotas in request")
 	}
 }
 
 func TestBuildUpdateBucketRequest_indexOnly(t *testing.T) {
 	t.Parallel()
 
-	model := bucketResourceModel{WebsiteIndexDocument: types.StringValue("index.html")}
-	req, diags := buildUpdateBucketRequest(model)
+	plan := bucketResourceModel{WebsiteIndexDocument: types.StringValue("index.html")}
+	req, diags := buildUpdateBucketRequest(plan, bucketResourceModel{})
 	if diags.HasError() {
 		t.Fatalf("diags: %v", diags)
 	}
