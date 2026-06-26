@@ -5,6 +5,7 @@ package provider_test
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -161,9 +162,9 @@ func TestAccBucketsDataSource(t *testing.T) {
 				Config: testAccBucketsDataSourceConfig(alias),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_buckets.test", "buckets.#"),
-					resource.TestCheckResourceAttrPair(
+					testAccCheckNestedListContainsAttrPair(
 						"garage_bucket.bucket", "id",
-						"data.garage_buckets.test", "buckets.0.id",
+						"data.garage_buckets.test", "buckets", "id",
 					),
 				),
 			},
@@ -198,10 +199,9 @@ func TestAccKeysDataSource(t *testing.T) {
 				Config: testAccKeysDataSourceConfig(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.garage_keys.test", "keys.#"),
-					resource.TestCheckResourceAttrSet("data.garage_keys.test", "keys.0.access_key_id"),
-					resource.TestCheckResourceAttrPair(
+					testAccCheckNestedListContainsAttrPair(
 						"garage_key.key", "access_key_id",
-						"data.garage_keys.test", "keys.0.access_key_id",
+						"data.garage_keys.test", "keys", "access_key_id",
 					),
 				),
 			},
@@ -327,6 +327,44 @@ func TestAccBucketPermissionResource_import(t *testing.T) {
 			},
 		},
 	})
+}
+
+// testAccCheckNestedListContainsAttrPair scans dataSourceName.listAttr.*.nestedAttr
+// for a value equal to resourceName.attrName (order-independent list membership).
+func testAccCheckNestedListContainsAttrPair(
+	resourceName, attrName, dataSourceName, listAttr, nestedAttr string,
+) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceName]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", resourceName)
+		}
+		expected, ok := rs.Primary.Attributes[attrName]
+		if !ok {
+			return fmt.Errorf("%s: attribute %s not found", resourceName, attrName)
+		}
+
+		ds, ok := s.RootModule().Resources[dataSourceName]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", dataSourceName)
+		}
+		countStr, ok := ds.Primary.Attributes[listAttr+".#"]
+		if !ok {
+			return fmt.Errorf("%s: attribute %s.# not found", dataSourceName, listAttr)
+		}
+		count, err := strconv.Atoi(countStr)
+		if err != nil {
+			return fmt.Errorf("%s: invalid %s.# value %q: %w", dataSourceName, listAttr, countStr, err)
+		}
+
+		for i := range count {
+			key := fmt.Sprintf("%s.%d.%s", listAttr, i, nestedAttr)
+			if val, ok := ds.Primary.Attributes[key]; ok && val == expected {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s: no element in %s with %s=%q", dataSourceName, listAttr, nestedAttr, expected)
+	}
 }
 
 func testAccPermissionImportID(s *terraform.State) (string, error) {
