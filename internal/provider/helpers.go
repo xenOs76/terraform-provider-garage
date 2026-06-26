@@ -148,7 +148,11 @@ func websiteAccessFromModel(plan, state bucketResourceModel) (*garage.UpdateBuck
 		return &garage.UpdateBucketWebsiteAccess{Enabled: false}, diags
 	}
 
-	if plan.WebsiteIndexDocument.IsNull() {
+	indexDoc := plan.WebsiteIndexDocument
+	if indexDoc.IsNull() {
+		indexDoc = state.WebsiteIndexDocument
+	}
+	if indexDoc.IsNull() {
 		diags.AddError(
 			"Invalid website configuration",
 			"website_index_document is required when website hosting is enabled",
@@ -157,7 +161,7 @@ func websiteAccessFromModel(plan, state bucketResourceModel) (*garage.UpdateBuck
 	}
 
 	website := &garage.UpdateBucketWebsiteAccess{Enabled: true}
-	v := plan.WebsiteIndexDocument.ValueString()
+	v := indexDoc.ValueString()
 	website.IndexDocument = &v
 	if !plan.WebsiteErrorDocument.IsNull() {
 		v := plan.WebsiteErrorDocument.ValueString()
