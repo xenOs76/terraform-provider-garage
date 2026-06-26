@@ -95,3 +95,26 @@ func TestBucketResource_CRUD(t *testing.T) {
 		t.Fatal("expected resource removed on 404")
 	}
 }
+
+func TestBucketResource_DeleteNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	client := testGarageClient(t, testHTTPNotFound())
+
+	r := NewBucketResource()
+	s := testResourceSchema(t, r)
+	configureResource(t, r, client)
+
+	state := testState(t, s, &bucketResourceModel{
+		ID:                  types.StringValue("missing"),
+		WebsiteRoutingRules: types.ListNull(websiteRoutingRuleAttrType),
+		CorsRules:           types.ListNull(types.ObjectType{AttrTypes: corsRuleAttrTypes}),
+		LifecycleRules:      types.ListNull(types.ObjectType{AttrTypes: lifecycleRuleAttrTypes}),
+	})
+	resp := &resource.DeleteResponse{}
+	r.Delete(ctx, resource.DeleteRequest{State: state}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("delete: %v", resp.Diagnostics)
+	}
+}

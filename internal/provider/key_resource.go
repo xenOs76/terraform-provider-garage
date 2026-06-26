@@ -189,6 +189,9 @@ func (r *keyResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 
 	tflog.Info(ctx, "deleting key", map[string]any{"id": state.ID.ValueString()})
 	if err := r.client.DeleteKey(ctx, state.ID.ValueString()); err != nil {
+		if apiErr, ok := err.(*garage.APIError); ok && apiErr.StatusCode == 404 {
+			return
+		}
 		resp.Diagnostics.AddError("Delete Key Failed", err.Error())
 	}
 }

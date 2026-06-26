@@ -62,6 +62,24 @@ func TestKeyResource_CRUD(t *testing.T) {
 	}
 }
 
+func TestKeyResource_DeleteNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	client := testGarageClient(t, testHTTPNotFound())
+
+	r := NewKeyResource()
+	s := testResourceSchema(t, r)
+	configureResource(t, r, client)
+
+	state := testState(t, s, &keyResourceModel{ID: types.StringValue("missing")})
+	resp := &resource.DeleteResponse{}
+	r.Delete(ctx, resource.DeleteRequest{State: state}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("delete: %v", resp.Diagnostics)
+	}
+}
+
 func TestBuildKeyUpdateRequest_allowCreateBucket(t *testing.T) {
 	t.Parallel()
 

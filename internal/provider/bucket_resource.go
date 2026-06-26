@@ -284,6 +284,9 @@ func (r *bucketResource) Delete(ctx context.Context, req resource.DeleteRequest,
 
 	tflog.Info(ctx, "deleting bucket", map[string]any{"id": state.ID.ValueString()})
 	if err := r.client.DeleteBucket(ctx, state.ID.ValueString()); err != nil {
+		if apiErr, ok := err.(*garage.APIError); ok && apiErr.StatusCode == 404 {
+			return
+		}
 		resp.Diagnostics.AddError("Delete Bucket Failed", err.Error())
 	}
 }

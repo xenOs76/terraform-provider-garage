@@ -244,6 +244,9 @@ func (r *bucketAliasResource) Delete(ctx context.Context, req resource.DeleteReq
 			BucketID: bucketID, GlobalAlias: state.GlobalAlias.ValueString(),
 		})
 		if err != nil {
+			if apiErr, ok := err.(*garage.APIError); ok && apiErr.StatusCode == 404 {
+				return
+			}
 			resp.Diagnostics.AddError("Remove Global Alias Failed", err.Error())
 		}
 		return
@@ -253,6 +256,9 @@ func (r *bucketAliasResource) Delete(ctx context.Context, req resource.DeleteReq
 		BucketID: bucketID, LocalAlias: state.LocalAlias.ValueString(), AccessKeyID: state.AccessKeyID.ValueString(),
 	})
 	if err != nil {
+		if apiErr, ok := err.(*garage.APIError); ok && apiErr.StatusCode == 404 {
+			return
+		}
 		resp.Diagnostics.AddError("Remove Local Alias Failed", err.Error())
 	}
 }
