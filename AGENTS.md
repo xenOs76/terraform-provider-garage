@@ -21,6 +21,20 @@ A single `*garage.Client` is created in `Configure` and passed to all resources 
 - **`devenv.nix`** — Go toolchain and OpenTofu in the shell; `CGO_ENABLE=0`.
 - Build targets live in **`GNUmakefile`**; GNU Make auto-discovers it, so plain `make <target>` works.
 
+## Mandatory validation (agents)
+
+**Before marking provider work complete**, read `.cursor/skills/provider-validation/SKILL.md` and run every applicable phase:
+
+| Phase | Commands |
+|-------|----------|
+| 0 — format & build | `make fmt`, `make build` |
+| 1 — unit tests | `make test` |
+| 2 — lint & vulns | `make lint`, `govulncheck ./...` |
+| 3 — acceptance | `test-acc` / `make testacc` (devenv Garage; see skill for process management) |
+| 4 — docs | `make docs` when schema changes |
+
+Phase 3 requires a live Garage Admin API — use `devenv up` + `wait-garage` or `test-acc`. Report pass/fail for each phase run; do not skip Phase 3 silently when provider code changed.
+
 ## Build and test commands
 
 | Command | Purpose |
