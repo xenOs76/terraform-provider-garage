@@ -1,0 +1,35 @@
+# yamllint disable rule:comments rule:line-length
+---
+name: Release
+# Publish releases only for stable vX.Y.Z tags (OpenTofu/Terraform registry requirement).
+# Tag glob v*.*.* is the first filter; job if guards exclude pre-releases and non-semver v-tags.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_call:
+    inputs:
+      go-version:
+        description: Go toolchain version for release jobs
+        required: false
+        type: string
+        default: "1.26.4"
+
+# go-version: inputs exist only for workflow_call (not tag push). Job-level `with:` cannot
+# use env (actionlint). The input default applies on workflow_call only; `|| '1.26.4'`
+# supplies the same default when this workflow runs on tag push.
+
+jobs:
+  code-checks:
+    if: github.event_name == 'workflow_call' || (github.event_name == 'push' && startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-'))
+    uses: ./.github/workflows/codeChecks.yml
+    with:
+      go-version: ${{ inputs.go-version || '1.26.4' }}
+
+  goreleaser:
+    if: github.event_name == 'workflow_call' || (github.event_name == 'push' && startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-'))
+    needs: [code-checks]
+    uses: ./.github/workflows/reusable-goreleaser-release.yml
+    with:
+      go-version: ${{ inputs.go-version || '1.26.4' }}
+    secrets: inherit

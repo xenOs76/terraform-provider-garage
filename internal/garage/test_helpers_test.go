@@ -8,13 +8,6 @@ import (
 	"github.com/xenos76/terraform-provider-garage/internal/garage"
 )
 
-func badRequestHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte("bad"))
-	}
-}
-
 func assertCreateBucketRequest(t *testing.T, r *http.Request) {
 	t.Helper()
 	var req garage.CreateBucketRequest

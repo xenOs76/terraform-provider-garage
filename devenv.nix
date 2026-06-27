@@ -16,11 +16,13 @@ in {
   };
 
   # https://devenv.sh/packages/
+  # golangci-lint: CI pins v2.12.2 (reusable-go-lint.yml). nixpkgs may differ; prefer matching CI.
   packages = with pkgs; [
     garage-webui
     git
     golangci-lint
     jq
+    markdownlint-cli
     opentofu
     xdg-utils
   ];
@@ -28,7 +30,7 @@ in {
   # https://devenv.sh/languages/
   languages.go = {
     enable = true;
-    version = "1.26.4";
+    # version = "1.26.4";
   };
 
   # https://devenv.sh/processes/
@@ -154,6 +156,7 @@ in {
   enterShell = ''
     hello         # Run scripts directly
     git --version # Use packages
+    go version
     _endpoint_file="${garageDir}/.admin-endpoint"
     if [ -f "$_endpoint_file" ]; then
       export GARAGE_ENDPOINT="$(cat "$_endpoint_file")"
@@ -174,7 +177,13 @@ in {
   '';
 
   # https://devenv.sh/git-hooks/
-  # git-hooks.hooks.shellcheck.enable = true;
+  git-hooks.hooks.markdownlint = {
+    enable = true;
+    excludes = [
+      "^docs/"
+      "^\\.cursor/"
+    ];
+  };
 
   # See full reference at https://devenv.sh/reference/options/
 }

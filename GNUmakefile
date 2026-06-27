@@ -18,8 +18,18 @@ cover:
 	go test -tags="!acc" ./internal/... -count=1 -coverprofile=coverage.out
 	go tool cover -func=coverage.out | tail -1
 
+# CI-equivalent lint (golangci-lint v2.12.2 in reusable-go-lint.yml).
 lint:
 	golangci-lint run ./...
+	$(MAKE) lint-external-test-unused
+
+# External test packages (e.g. garage_test) need package-scoped unused; ./... false-negatives.
+# Use git ls-files so ignored local test files do not mask dead helpers (CI parity).
+lint-external-test-unused:
+	@garage_tests="$$(git ls-files 'internal/garage/*_test.go' | xargs -r grep -l '^package garage_test$$' | tr '\n' ' ')"; \
+	if [ -n "$$garage_tests" ]; then \
+	  golangci-lint run -E unused $$garage_tests; \
+	fi
 
 # OpenTofu (preferred) or Terraform binary for acceptance tests.
 # Override: TF_ACC_TERRAFORM_PATH=/path/to/tofu make testacc
@@ -130,4 +140,4 @@ docs: build check-docs-tool
 fmt:
 	gofmt -w main.go internal/
 
-.PHONY: default build install test testacc test-all cover coveracc coveracc-func coveracc-html docs fmt lint check-acc-tool check-docs-tool
+.PHONY: default build install test testacc test-all cover coveracc coveracc-func coveracc-html docs fmt lint lint-external-test-unused check-acc-tool check-docs-tool

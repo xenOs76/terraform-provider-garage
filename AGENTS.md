@@ -6,7 +6,7 @@ Registry address: `registry.terraform.io/xenos76/garage` (mirrored on `registry.
 
 ## Architecture
 
-```
+```text
 main.go → internal/provider (Plugin Framework) → internal/garage (HTTP client) → Garage Admin API v2
 ```
 

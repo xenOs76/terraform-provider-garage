@@ -177,10 +177,6 @@ func testHTTPOK() http.HandlerFunc {
 	}
 }
 
-func testHTTPNoOp() http.HandlerFunc {
-	return func(_ http.ResponseWriter, _ *http.Request) {}
-}
-
 func testHTTPNotFound() http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
