@@ -1,0 +1,58 @@
+# yamllint disable rule:comments rule:line-length
+---
+name: CodeChecks
+on:
+  push:
+    paths:
+      - ".github/workflows/codeChecks.yml"
+      - ".github/workflows/reusable-*.yml"
+      - ".goreleaser.yaml"
+      - ".golangci.yml"
+      - ".testcoverage.yml"
+      - "devenv.*"
+      - "internal/**"
+      - "*.go"
+      - "go.*"
+  workflow_call:
+    inputs:
+      go-version:
+        description: Go toolchain version for all code-check jobs
+        required: false
+        type: string
+        default: "1.26.4"
+
+# go-version: inputs exist only for workflow_call (not push). Job-level `with:` cannot
+# use env (actionlint). The input default applies on workflow_call only; `|| '1.26.4'`
+# supplies the same default when this workflow runs on push (paths filter above).
+
+permissions:
+  contents: read
+
+jobs:
+  go_lint:
+    uses: ./.github/workflows/reusable-go-lint.yml
+    with:
+      go-version: ${{ inputs.go-version || '1.26.4' }}
+
+  go_vulncheck:
+    uses: ./.github/workflows/reusable-go-vulncheck.yml
+    with:
+      go-version: ${{ inputs.go-version || '1.26.4' }}
+
+  go_tests:
+    uses: ./.github/workflows/reusable-go-tests.yml
+    with:
+      go-version: ${{ inputs.go-version || '1.26.4' }}
+
+  go_test_coverage_check:
+    needs: go_tests
+    uses: ./.github/workflows/reusable-go-test-coverage.yml
+    with:
+      go-version: ${{ inputs.go-version || '1.26.4' }}
+    secrets: inherit
+
+  goreleaser_test:
+    needs: [go_lint, go_tests, go_vulncheck]
+    uses: ./.github/workflows/reusable-goreleaser-test.yml
+    with:
+      go-version: ${{ inputs.go-version || '1.26.4' }}

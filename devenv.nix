@@ -21,6 +21,7 @@ in {
     git
     golangci-lint
     jq
+    markdownlint-cli
     opentofu
     xdg-utils
   ];
@@ -174,7 +175,13 @@ in {
   '';
 
   # https://devenv.sh/git-hooks/
-  # git-hooks.hooks.shellcheck.enable = true;
+  git-hooks.hooks.markdownlint = {
+    enable = true;
+    excludes = [
+      "^docs/"
+      "^\\.cursor/"
+    ];
+  };
 
   # See full reference at https://devenv.sh/reference/options/
 }
