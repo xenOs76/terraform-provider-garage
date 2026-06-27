@@ -1,0 +1,31 @@
+# yamllint disable rule:comments rule:line-length
+---
+name: Devenv test
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  devenv_test:
+    name: Devenv test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@ab739621df7a23f52766f9ccc97f38da6b7af14f # v31.10.5
+
+      - name: Configure Cachix
+        uses: cachix/cachix-action@3ba601ff5bbb07c7220846facfa2cd81eeee15a1 # v16
+        with:
+          name: devenv
+
+      - name: Install devenv.sh
+        run: nix profile add nixpkgs#devenv
+
+      - name: Build the devenv shell and run tests
+        run: devenv test
