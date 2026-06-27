@@ -156,6 +156,7 @@ in {
   enterShell = ''
     hello         # Run scripts directly
     git --version # Use packages
+    go version
     _endpoint_file="${garageDir}/.admin-endpoint"
     if [ -f "$_endpoint_file" ]; then
       export GARAGE_ENDPOINT="$(cat "$_endpoint_file")"
