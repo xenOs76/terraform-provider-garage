@@ -30,7 +30,7 @@ in {
   # https://devenv.sh/languages/
   languages.go = {
     enable = true;
-    version = "1.26.4";
+    # version = "1.26.4";
   };
 
   # https://devenv.sh/processes/
