@@ -46,6 +46,8 @@ jobs:
 
   go_test_coverage_check:
     needs: go_tests
+    permissions:
+      contents: write
     uses: ./.github/workflows/reusable-go-test-coverage.yml
     with:
       go-version: ${{ inputs.go-version || '1.26.4' }}

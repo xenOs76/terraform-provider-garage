@@ -8,6 +8,8 @@ on:
         required: true
         type: string
 
+# Callers must grant contents: write on the calling job; reusable workflows cannot
+# elevate GITHUB_TOKEN scope beyond the caller's permissions.
 permissions:
   contents: write
 
