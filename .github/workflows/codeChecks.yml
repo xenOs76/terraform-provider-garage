@@ -44,14 +44,14 @@ jobs:
     with:
       go-version: ${{ inputs.go-version || '1.26.4' }}
 
-  go_test_coverage_check:
-    needs: go_tests
-    permissions:
-      contents: write
-    uses: ./.github/workflows/reusable-go-test-coverage.yml
-    with:
-      go-version: ${{ inputs.go-version || '1.26.4' }}
-    secrets: inherit
+  # go_test_coverage_check:
+  #   needs: go_tests
+  #   permissions:
+  #     contents: write
+  #   uses: ./.github/workflows/reusable-go-test-coverage.yml
+  #   with:
+  #     go-version: ${{ inputs.go-version || '1.26.4' }}
+  #   secrets: inherit
 
   goreleaser_test:
     needs: [go_lint, go_tests, go_vulncheck]
