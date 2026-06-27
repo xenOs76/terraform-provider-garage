@@ -3,7 +3,6 @@ package provider
 import (
 	"encoding/json"
 	"net/http"
-	"testing"
 
 	"github.com/xenos76/terraform-provider-garage/internal/garage"
 )
@@ -99,32 +98,6 @@ func bucketAliasHandler(info garage.BucketInfo) http.HandlerFunc {
 			}})
 		default:
 			http.NotFound(w, r)
-		}
-	}
-}
-
-func bucketCreatePolicyHandler(t *testing.T, bucket garage.BucketInfo, updateCalled *bool) http.HandlerFunc {
-	t.Helper()
-	return func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v2/CreateBucket":
-			_ = json.NewEncoder(w).Encode(bucket)
-		case "/v2/UpdateBucket":
-			*updateCalled = true
-			_ = json.NewEncoder(w).Encode(bucket)
-		default:
-			http.NotFound(w, r)
-		}
-	}
-}
-
-func bucketCreateUpdateFailHandler(bucket garage.BucketInfo) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v2/CreateBucket":
-			_ = json.NewEncoder(w).Encode(bucket)
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
 		}
 	}
 }

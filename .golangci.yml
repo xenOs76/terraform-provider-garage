@@ -2,6 +2,9 @@
 version: "2"
 run:
   timeout: 5m
+  tests: true
+  # Match unit tests: exclude //go:build acc acceptance tests.
+  build-tags: []
 
 linters:
   default: none
@@ -30,6 +33,11 @@ linters:
         text: max-public-structs
 
   settings:
+    unused:
+      field-writes-are-uses: true
+      exported-fields-are-used: true
+      parameters-are-used: true
+      local-variables-are-used: true
     gocyclo:
       min-complexity: 15
     cyclop:

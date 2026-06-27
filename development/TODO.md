@@ -12,9 +12,9 @@ Checklist for OpenTofu registry publication and project hygiene. Code/API fixes 
 
 ## Code quality and CI
 
-- [x] **golangci-lint** — `.golangci.yml` with test-file exclusions; `make lint` passes (0 issues). CI via `golangci-lint-action`.
+- [x] **golangci-lint** — `.golangci.yml` enables `unused` on `_test.go`; dead test helpers must be deleted or wired into tests. CI via `golangci-lint-action` (v2.12.2) in `codeChecks.yml`.
 
-- [ ] **CI workflow** — ~~GitHub Actions running `make test` and golangci-lint~~ Done (`.github/workflows/ci.yml`). Optional: acceptance tests on a schedule or manual workflow with secrets for `GARAGE_ENDPOINT` / `GARAGE_TOKEN`
+- [ ] **CI workflow** — ~~GitHub Actions running `make test` and golangci-lint~~ Done (`.github/workflows/codeChecks.yml`). Optional: acceptance tests on a schedule or manual workflow with secrets for `GARAGE_ENDPOINT` / `GARAGE_TOKEN`
 
 - [ ] **SonarQube validation** — Add SonarQube analysis to CI (or document a manual scan workflow): project setup on SonarCloud/SonarQube server, `sonar-project.properties` for Go coverage and exclusions, quality gate on PRs or main branch, and align rules with existing golangci-lint policy where practical.
 

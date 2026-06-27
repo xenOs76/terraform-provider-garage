@@ -16,6 +16,7 @@ in {
   };
 
   # https://devenv.sh/packages/
+  # golangci-lint: CI pins v2.12.2 (reusable-go-lint.yml). nixpkgs may differ; prefer matching CI.
   packages = with pkgs; [
     garage-webui
     git

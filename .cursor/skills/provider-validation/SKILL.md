@@ -82,7 +82,7 @@ go install golang.org/x/vuln/cmd/govulncheck@latest
 ```
 
 - **Zero** golangci-lint issues (see `.golangci.yml`).
-- Resolve or document every `govulncheck` finding before merge (CI runs the same scan in `.github/workflows/ci.yml`).
+- Resolve or document every `govulncheck` finding before merge (CI runs the same scan in `.github/workflows/codeChecks.yml`).
 - Auto-fix only when safe: `golangci-lint run ./... --fix`
 
 ---
@@ -204,7 +204,7 @@ When validation finishes, report concisely:
 
 ## CI parity
 
-GitHub Actions (`.github/workflows/ci.yml`) runs: `make test`, `govulncheck ./...`, `golangci-lint`. Local validation should match or exceed CI before handoff. Acceptance tests are not in CI; Phase 3 is the agent's responsibility for provider changes.
+GitHub Actions ([`.github/workflows/codeChecks.yml`](../../../.github/workflows/codeChecks.yml) → [`reusable-go-lint.yml`](../../../.github/workflows/reusable-go-lint.yml)) runs unit tests, `golangci-lint` (pinned **v2.12.2**), and `govulncheck`. Local `make lint` must pass before handoff and must match CI — if CI lint fails but local passes, treat it as a lint-parity bug. Acceptance tests are not in CI; Phase 3 is the agent's responsibility for provider changes.
 
 ## See also
 
