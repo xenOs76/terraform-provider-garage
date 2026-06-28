@@ -29,6 +29,8 @@ jobs:
   goreleaser:
     if: github.event_name == 'workflow_call' || (github.event_name == 'push' && startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-'))
     needs: [code-checks]
+    permissions:
+      contents: write
     uses: ./.github/workflows/reusable-goreleaser-release.yml
     with:
       go-version: ${{ inputs.go-version || '1.26.4' }}
