@@ -35,6 +35,14 @@ jobs:
         with:
           go-version: ${{ inputs.go-version }}
 
+      - name: Validate GPG fingerprint format
+        run: |
+          fp='${{ vars.GPG_FINGERPRINT }}'
+          if [ "${#fp}" -ne 40 ]; then
+            echo "::error::GPG_FINGERPRINT must be a 40-character fingerprint, got ${#fp} chars (key ID?)"
+            exit 1
+          fi
+
       - name: Import GPG key
         uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
         id: import_gpg
@@ -54,3 +62,4 @@ jobs:
           workdir: .
         env:
           GPG_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
