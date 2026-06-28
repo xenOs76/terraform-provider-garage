@@ -41,7 +41,7 @@ jobs:
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
-          fingerprint: "D2D34161F077D9B3"
+          fingerprint: ${{ vars.GPG_FINGERPRINT }}
 
       - name: List GPG keys
         run: gpg -K
@@ -53,4 +53,4 @@ jobs:
           args: release --snapshot --clean
           workdir: .
         env:
-          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
+          GPG_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}

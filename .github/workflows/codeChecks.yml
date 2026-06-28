@@ -58,6 +58,7 @@ jobs:
     uses: ./.github/workflows/reusable-goreleaser-test.yml
     with:
       go-version: ${{ inputs.go-version || '1.26.4' }}
+    secrets: inherit
 
   devenv_test:
     needs: [go_lint, go_tests, go_vulncheck]
