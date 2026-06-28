@@ -41,6 +41,10 @@ jobs:
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
+          fingerprint: "D2D34161F077D9B3"
+
+      - name: List GPG keys
+        run: gpg -K
 
       - name: Run GoReleaser test
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
@@ -48,3 +52,5 @@ jobs:
           version: "~> 2"
           args: release --snapshot --clean
           workdir: .
+        env:
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
