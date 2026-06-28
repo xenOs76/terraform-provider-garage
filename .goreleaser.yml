@@ -4,6 +4,21 @@ version: 2
 project_name: terraform-provider-garage
 
 force_token: github
+
+env_files:
+  gitea_token: ~/nope
+  github_token: ~/nope
+
+release:
+  disable: false
+  skip_upload: false
+  github:
+    owner: xenos76
+    name: terraform-provider-garage
+  extra_files:
+    - glob: "terraform-registry-manifest.json"
+      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+
 before:
   hooks:
     - go mod tidy
@@ -55,11 +70,6 @@ signs:
       - "${signature}"
       - "--detach-sign"
       - "${artifact}"
-
-release:
-  extra_files:
-    - glob: "terraform-registry-manifest.json"
-      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
 
 changelog:
   disable: github-native
