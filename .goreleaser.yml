@@ -1,9 +1,9 @@
-# Visit https://goreleaser.com for documentation on how to customize this behavior.
+---
 version: 2
 
 project_name: terraform-provider-garage
 
-force_token: gitea
+force_token: github
 before:
   hooks:
     - go mod tidy
@@ -17,14 +17,14 @@ builds:
     ldflags:
       - "-s -w -X main.version={{.Version}}"
     goos:
-      # - freebsd
-      # - windows
+      - freebsd
+      - windows
       - linux
-      # - darwin
+      - darwin
     goarch:
       - amd64
-      # - "386"
-      # - arm
+      - "386"
+      - arm
       - arm64
     ignore:
       - goos: darwin
@@ -62,4 +62,4 @@ release:
       name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
 
 changelog:
-  disable: true
+  disable: github-native

@@ -7,7 +7,6 @@
 }: let
   garageDir = "${config.devenv.state}/garage";
 in {
-  # https://devenv.sh/basics/
   env = {
     GREET = "devenv";
     CGO_ENABLE = "0";
@@ -15,8 +14,6 @@ in {
     GARAGE_TOKEN = config.services.garage.adminToken;
   };
 
-  # https://devenv.sh/packages/
-  # golangci-lint: CI pins v2.12.2 (reusable-go-lint.yml). nixpkgs may differ; prefer matching CI.
   packages = with pkgs; [
     garage-webui
     git
@@ -27,16 +24,14 @@ in {
     xdg-utils
   ];
 
-  # https://devenv.sh/languages/
+  # WARN: using a Go version newer than the one in nixpkgs
+  # will trigger the usage of go-overlay and drastically
+  # increase test execution time in CI.
   languages.go = {
     enable = true;
     # version = "1.26.4";
   };
 
-  # https://devenv.sh/processes/
-  # processes.dev.exec = "${lib.getExe pkgs.watchexec} -n -- ls -la";
-
-  # https://devenv.sh/services/
   services.garage = {
     enable = true;
     package = pkgs.garage_2;
@@ -48,7 +43,6 @@ in {
     '';
   };
 
-  # https://devenv.sh/scripts/
   scripts = {
     hello.exec = ''
       echo hello from $GREET
@@ -152,7 +146,6 @@ in {
     };
   };
 
-  # https://devenv.sh/basics/
   enterShell = ''
     hello         # Run scripts directly
     git --version # Use packages
@@ -164,19 +157,11 @@ in {
     unset _endpoint_file
   '';
 
-  # https://devenv.sh/tasks/
-  # tasks = {
-  #   "myproj:setup".exec = "mytool build";
-  #   "devenv:enterShell".after = [ "myproj:setup" ];
-  # };
-
-  # https://devenv.sh/tests/
   enterTest = ''
     set -euo pipefail
     test-all
   '';
 
-  # https://devenv.sh/git-hooks/
   git-hooks.hooks.markdownlint = {
     enable = true;
     excludes = [
@@ -184,6 +169,4 @@ in {
       "^\\.cursor/"
     ];
   };
-
-  # See full reference at https://devenv.sh/reference/options/
 }
