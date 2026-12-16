@@ -18,7 +18,7 @@ cover:
 	go test -tags="!acc" ./internal/... -count=1 -coverprofile=coverage.out
 	go tool cover -func=coverage.out | tail -1
 
-# CI-equivalent lint (golangci-lint v2.12.2 in reusable-go-lint.yml).
+# CI-equivalent lint (golangci-lint v2.16.0 in reusable-go-lint.yml).
 lint:
 	golangci-lint run ./...
 	$(MAKE) lint-external-test-unused

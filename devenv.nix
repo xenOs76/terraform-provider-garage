@@ -15,9 +15,9 @@ in {
   };
 
   packages = with pkgs; [
-    garage-webui
     git
     golangci-lint
+    govulncheck
     jq
     markdownlint-cli
     opentofu
@@ -27,9 +27,14 @@ in {
   # WARN: using a Go version newer than the one in nixpkgs
   # will trigger the usage of go-overlay and drastically
   # increase test execution time in CI.
-  languages.go = {
-    enable = true;
-    # version = "1.26.4";
+  languages = {
+    go = {
+      enable = true;
+      # version = "1.26.4";
+    };
+    terraform = {
+      enable = false;
+    };
   };
 
   services.garage = {
@@ -46,9 +51,6 @@ in {
   scripts = {
     hello.exec = ''
       echo hello from $GREET
-    '';
-    start-garage-webui.exec = ''
-      CONFIG_PATH="$GARAGE_CONFIG_FILE" garage-webui
     '';
     wait-garage.exec = ''
       set -euo pipefail
@@ -110,7 +112,6 @@ in {
 
         echo "Stopping Garage processes..."
         devenv processes stop garage 2>/dev/null || true
-        devenv processes stop garage-configure 2>/dev/null || true
 
         if [ -d "$_garage_state" ]; then
           echo "Removing $_garage_state ..."
@@ -119,7 +120,6 @@ in {
 
         echo "Starting Garage services..."
         devenv processes start garage
-        devenv processes start garage-configure
 
         echo "Waiting for Garage to become ready..."
         _deadline=$((SECONDS + 120))

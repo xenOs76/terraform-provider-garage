@@ -2,6 +2,8 @@
 # https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
 default: true
 MD013: false # line length — tables and links are often long
+MD024:
+  siblings_only: true # allow repeated Keep a Changelog headings across releases
 MD033: false # inline HTML
 MD041:
   front_matter_title: "^\\s*(title|page_title)\\s*[:=]"

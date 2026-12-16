@@ -42,24 +42,28 @@ func TestBucketAliasOperations(t *testing.T) {
 
 	ctx := context.Background()
 
-	if _, err := client.AddGlobalBucketAlias(ctx, garage.AddGlobalBucketAliasRequest{
+	_, err = client.AddGlobalBucketAlias(ctx, garage.AddGlobalBucketAliasRequest{
 		BucketID: "b1", GlobalAlias: "global-a",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.AddLocalBucketAlias(ctx, garage.AddLocalBucketAliasRequest{
+	_, err = client.AddLocalBucketAlias(ctx, garage.AddLocalBucketAliasRequest{
 		BucketID: "b1", LocalAlias: "local-a", AccessKeyID: "k1",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.RemoveGlobalBucketAlias(ctx, garage.AddGlobalBucketAliasRequest{
+	_, err = client.RemoveGlobalBucketAlias(ctx, garage.AddGlobalBucketAliasRequest{
 		BucketID: "b1", GlobalAlias: "global-a",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.RemoveLocalBucketAlias(ctx, garage.AddLocalBucketAliasRequest{
+	_, err = client.RemoveLocalBucketAlias(ctx, garage.AddLocalBucketAliasRequest{
 		BucketID: "b1", LocalAlias: "local-a", AccessKeyID: "k1",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 }
