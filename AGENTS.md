@@ -23,14 +23,14 @@ A single `*garage.Client` is created in `Configure` and passed to all resources 
 
 ## Mandatory validation (agents)
 
-**Before marking provider work complete**, read `.cursor/skills/provider-validation/SKILL.md` and run every applicable phase:
+**Before marking provider work complete**, run every applicable validation phase:
 
 | Phase | Commands |
 |-------|----------|
 | 0 — format & build | `make fmt`, `make build` |
 | 1 — unit tests | `make test` |
 | 2 — lint & vulns | `make lint`, `govulncheck ./...` |
-| 3 — acceptance | `test-acc` / `make testacc` (devenv Garage; see skill for process management) |
+| 3 — acceptance | `test-acc` / `make testacc` (devenv Garage) |
 | 4 — docs | `make docs` when schema changes |
 
 Phase 3 requires a live Garage Admin API — use `devenv up` + `wait-garage` or `test-acc`. Report pass/fail for each phase run; do not skip Phase 3 silently when provider code changed.

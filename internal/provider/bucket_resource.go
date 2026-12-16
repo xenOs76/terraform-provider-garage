@@ -153,13 +153,16 @@ func (r *bucketResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 						"filter": schema.SingleNestedAttribute{
 							Optional: true,
 							Attributes: map[string]schema.Attribute{
-								"prefix": schema.StringAttribute{Optional: true},
+								"prefix":                   schema.StringAttribute{Optional: true},
+								"object_size_greater_than": schema.Int64Attribute{Optional: true},
+								"object_size_less_than":    schema.Int64Attribute{Optional: true},
 							},
 						},
 						"expiration": schema.SingleNestedAttribute{
 							Optional: true,
 							Attributes: map[string]schema.Attribute{
 								"days": schema.Int64Attribute{Optional: true},
+								"date": schema.StringAttribute{Optional: true},
 							},
 						},
 						"abort_incomplete_multipart_upload": schema.SingleNestedAttribute{

@@ -396,11 +396,14 @@ func TestLifecycleRulesRoundTrip(t *testing.T) {
 	rule := types.ObjectValueMust(lifecycleRuleAttrTypes, map[string]attr.Value{
 		"id":     types.StringValue("lc1"),
 		"status": types.StringValue("Enabled"),
-		"filter": types.ObjectValueMust(map[string]attr.Type{"prefix": types.StringType}, map[string]attr.Value{
-			"prefix": types.StringValue("logs/"),
+		"filter": types.ObjectValueMust(lifecycleFilterAttrTypes, map[string]attr.Value{
+			"prefix":                   types.StringValue("logs/"),
+			"object_size_greater_than": types.Int64Null(),
+			"object_size_less_than":    types.Int64Null(),
 		}),
-		"expiration": types.ObjectValueMust(map[string]attr.Type{"days": types.Int64Type}, map[string]attr.Value{
+		"expiration": types.ObjectValueMust(lifecycleExpirationAttrTypes, map[string]attr.Value{
 			"days": types.Int64Value(30),
+			"date": types.StringNull(),
 		}),
 		"abort_incomplete_multipart_upload": types.ObjectNull(map[string]attr.Type{"days_after_initiation": types.Int64Type}),
 	})

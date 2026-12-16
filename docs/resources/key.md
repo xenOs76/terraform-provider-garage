@@ -17,18 +17,18 @@ Manages a Garage S3 API access key.
 
 ### Optional
 
+- `access_key_id` (String) Garage access key ID. Optional: provide together with secret_access_key to import an existing key.
 - `allow_create_bucket` (Boolean) Whether this key may create buckets.
 - `expiration` (String) Expiration time in RFC3339 format.
 - `name` (String) Display name for the access key.
 - `never_expires` (Boolean) If true, the key never expires.
+- `secret_access_key` (String, Sensitive) Secret access key. Optional: provide together with access_key_id to import an existing key.
 
 ### Read-Only
 
-- `access_key_id` (String) Garage access key ID.
 - `created` (String) Key creation timestamp.
 - `expired` (Boolean) Whether the key is expired.
 - `id` (String) Access key ID (same as access_key_id).
-- `secret_access_key` (String, Sensitive) Secret access key. Only available immediately after creation.
 
 ## Import
 

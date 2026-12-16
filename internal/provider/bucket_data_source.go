@@ -19,6 +19,7 @@ type bucketDataSource struct {
 type bucketDataSourceModel struct {
 	ID             types.String `tfsdk:"id"`
 	GlobalAlias    types.String `tfsdk:"global_alias"`
+	Search         types.String `tfsdk:"search"`
 	Created        types.String `tfsdk:"created"`
 	Objects        types.Int64  `tfsdk:"objects"`
 	Bytes          types.Int64  `tfsdk:"bytes"`
@@ -36,7 +37,7 @@ func (d *bucketDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 
 func (d *bucketDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Look up a Garage bucket by ID or global alias.",
+		Description: "Look up a Garage bucket by ID, global alias, or search query.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Bucket ID.",
@@ -47,6 +48,10 @@ func (d *bucketDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Description: "Global alias to look up.",
 				Optional:    true,
 				Computed:    true,
+			},
+			"search": schema.StringAttribute{
+				Description: "Search pattern matching bucket ID or global alias.",
+				Optional:    true,
 			},
 			"created":         schema.StringAttribute{Computed: true},
 			"objects":         schema.Int64Attribute{Computed: true},
@@ -82,14 +87,11 @@ func (d *bucketDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	case !config.ID.IsNull() && config.ID.ValueString() != "":
 		info, err = d.client.GetBucketInfo(ctx, config.ID.ValueString())
 	case !config.GlobalAlias.IsNull() && config.GlobalAlias.ValueString() != "":
-		summary, findErr := d.client.FindBucketByGlobalAlias(ctx, config.GlobalAlias.ValueString())
-		if findErr != nil {
-			resp.Diagnostics.AddError("Find Bucket Failed", findErr.Error())
-			return
-		}
-		info, err = d.client.GetBucketInfo(ctx, summary.ID)
+		info, err = d.client.GetBucketInfoByGlobalAlias(ctx, config.GlobalAlias.ValueString())
+	case !config.Search.IsNull() && config.Search.ValueString() != "":
+		info, err = d.client.SearchBucketInfo(ctx, config.Search.ValueString())
 	default:
-		resp.Diagnostics.AddError("Missing Lookup Argument", "Specify id or global_alias.")
+		resp.Diagnostics.AddError("Missing Lookup Argument", "Specify id, global_alias, or search.")
 		return
 	}
 	if err != nil {
@@ -99,6 +101,7 @@ func (d *bucketDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 
 	state := bucketDataSourceModel{
 		ID:             types.StringValue(info.ID),
+		Search:         config.Search,
 		Created:        types.StringValue(info.Created),
 		Objects:        types.Int64Value(info.Objects),
 		Bytes:          types.Int64Value(info.Bytes),

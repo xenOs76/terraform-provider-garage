@@ -17,7 +17,8 @@ override.tf.json
 .terraformrc
 terraform.rc
 cover.out
-cover*
+coverage*.out
+coverage*.html
 dist/
 bin/
 vendor/

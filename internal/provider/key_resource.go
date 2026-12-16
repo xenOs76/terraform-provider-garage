@@ -56,18 +56,22 @@ func (r *keyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				},
 			},
 			"access_key_id": schema.StringAttribute{
-				Description: "Garage access key ID.",
+				Description: "Garage access key ID. Optional: provide together with secret_access_key to import an existing key.",
+				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
 				},
 			},
 			"secret_access_key": schema.StringAttribute{
-				Description: "Secret access key. Only available immediately after creation.",
+				Description: "Secret access key. Optional: provide together with access_key_id to import an existing key.",
+				Optional:    true,
 				Computed:    true,
 				Sensitive:   true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -118,12 +122,32 @@ func (r *keyResource) Create(ctx context.Context, req resource.CreateRequest, re
 		return
 	}
 
-	createReq := buildKeyUpdateRequest(plan)
-	tflog.Info(ctx, "creating access key", map[string]any{"name": plan.Name.ValueString()})
-	info, err := r.client.CreateKey(ctx, createReq)
-	if err != nil {
-		resp.Diagnostics.AddError("Create Key Failed", err.Error())
+	hasAccessKey := !plan.AccessKeyID.IsNull() && !plan.AccessKeyID.IsUnknown() && plan.AccessKeyID.ValueString() != ""
+	hasSecretKey := !plan.SecretAccessKey.IsNull() && !plan.SecretAccessKey.IsUnknown() && plan.SecretAccessKey.ValueString() != ""
+	if hasAccessKey != hasSecretKey {
+		resp.Diagnostics.AddError(
+			"Invalid Key Import Configuration",
+			"Both access_key_id and secret_access_key must be set together to import an existing key.",
+		)
 		return
+	}
+
+	var info *garage.KeyInfo
+	var err error
+	if hasAccessKey {
+		info, err = r.importKeyFromPlan(ctx, plan)
+		if err != nil {
+			resp.Diagnostics.AddError("Import Key Failed", err.Error())
+			return
+		}
+	} else {
+		createReq := buildKeyUpdateRequest(plan)
+		tflog.Info(ctx, "creating access key", map[string]any{"name": plan.Name.ValueString()})
+		info, err = r.client.CreateKey(ctx, createReq)
+		if err != nil {
+			resp.Diagnostics.AddError("Create Key Failed", err.Error())
+			return
+		}
 	}
 
 	state := plan
@@ -132,6 +156,32 @@ func (r *keyResource) Create(ctx context.Context, req resource.CreateRequest, re
 		state.SecretAccessKey = types.StringValue(*info.SecretAccessKey)
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *keyResource) importKeyFromPlan(ctx context.Context, plan keyResourceModel) (*garage.KeyInfo, error) {
+	importReq := garage.ImportKeyRequest{
+		AccessKeyID:     plan.AccessKeyID.ValueString(),
+		SecretAccessKey: plan.SecretAccessKey.ValueString(),
+	}
+	if !plan.Name.IsNull() && !plan.Name.IsUnknown() {
+		v := plan.Name.ValueString()
+		importReq.Name = &v
+	}
+	tflog.Info(ctx, "importing access key", map[string]any{"access_key_id": importReq.AccessKeyID})
+	info, err := r.client.ImportKey(ctx, importReq)
+	if err != nil {
+		return nil, err
+	}
+	if needsKeyPostImportUpdate(plan) {
+		return r.client.UpdateKey(ctx, info.AccessKeyID, buildKeyUpdateRequest(plan))
+	}
+	return info, nil
+}
+
+func needsKeyPostImportUpdate(plan keyResourceModel) bool {
+	return (!plan.Expiration.IsNull() && !plan.Expiration.IsUnknown()) ||
+		(!plan.NeverExpires.IsNull() && !plan.NeverExpires.IsUnknown()) ||
+		(!plan.AllowCreateBucket.IsNull() && !plan.AllowCreateBucket.IsUnknown())
 }
 
 func (r *keyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -146,7 +196,8 @@ func (r *keyResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 		id = state.AccessKeyID.ValueString()
 	}
 
-	info, err := r.client.GetKeyInfo(ctx, id)
+	needSecret := state.SecretAccessKey.IsNull() || state.SecretAccessKey.ValueString() == ""
+	info, err := r.client.GetKeyInfoWithOptions(ctx, id, needSecret)
 	if err != nil {
 		if apiErr, ok := err.(*garage.APIError); ok && apiErr.StatusCode == 404 {
 			resp.State.RemoveResource(ctx)
@@ -157,6 +208,9 @@ func (r *keyResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	}
 
 	setKeyInfoState(info, &state)
+	if needSecret && info.SecretAccessKey != nil {
+		state.SecretAccessKey = types.StringValue(*info.SecretAccessKey)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 

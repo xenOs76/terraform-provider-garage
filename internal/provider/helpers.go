@@ -221,15 +221,22 @@ var corsRuleAttrTypes = map[string]attr.Type{
 	"max_age_seconds": types.Int64Type,
 }
 
+var lifecycleFilterAttrTypes = map[string]attr.Type{
+	"prefix":                   types.StringType,
+	"object_size_greater_than": types.Int64Type,
+	"object_size_less_than":    types.Int64Type,
+}
+
+var lifecycleExpirationAttrTypes = map[string]attr.Type{
+	"days": types.Int64Type,
+	"date": types.StringType,
+}
+
 var lifecycleRuleAttrTypes = map[string]attr.Type{
-	"id":     types.StringType,
-	"status": types.StringType,
-	"filter": types.ObjectType{AttrTypes: map[string]attr.Type{
-		"prefix": types.StringType,
-	}},
-	"expiration": types.ObjectType{AttrTypes: map[string]attr.Type{
-		"days": types.Int64Type,
-	}},
+	"id":         types.StringType,
+	"status":     types.StringType,
+	"filter":     types.ObjectType{AttrTypes: lifecycleFilterAttrTypes},
+	"expiration": types.ObjectType{AttrTypes: lifecycleExpirationAttrTypes},
 	"abort_incomplete_multipart_upload": types.ObjectType{AttrTypes: map[string]attr.Type{
 		"days_after_initiation": types.Int64Type,
 	}},
@@ -339,6 +346,34 @@ func corsRulesToAPI(list types.List) (json.RawMessage, diag.Diagnostics) {
 	return data, nil
 }
 
+func lifecycleFilterObjectFromAPI(f *garage.LifecycleFilter) attr.Value {
+	if f == nil {
+		return types.ObjectNull(lifecycleFilterAttrTypes)
+	}
+	src := f
+	if f.And != nil {
+		src = f.And
+	}
+	if src.Prefix == nil && src.ObjectSizeGreaterThan == nil && src.ObjectSizeLessThan == nil {
+		return types.ObjectNull(lifecycleFilterAttrTypes)
+	}
+	return types.ObjectValueMust(lifecycleFilterAttrTypes, map[string]attr.Value{
+		"prefix":                   stringAttr(src.Prefix),
+		"object_size_greater_than": int64Attr(src.ObjectSizeGreaterThan),
+		"object_size_less_than":    int64Attr(src.ObjectSizeLessThan),
+	})
+}
+
+func lifecycleExpirationObjectFromAPI(e *garage.LifecycleExpiration) attr.Value {
+	if e == nil || (e.Days == nil && e.Date == nil) {
+		return types.ObjectNull(lifecycleExpirationAttrTypes)
+	}
+	return types.ObjectValueMust(lifecycleExpirationAttrTypes, map[string]attr.Value{
+		"days": int64Attr(e.Days),
+		"date": stringAttr(e.Date),
+	})
+}
+
 func lifecycleRuleObjectFromAPI(r garage.LifecycleRule) attr.Value {
 	var idAttr attr.Value = types.StringNull()
 	if r.ID != nil {
@@ -346,18 +381,8 @@ func lifecycleRuleObjectFromAPI(r garage.LifecycleRule) attr.Value {
 			idAttr = types.StringValue(id)
 		}
 	}
-	filterObj := types.ObjectNull(map[string]attr.Type{"prefix": types.StringType})
-	if r.Filter != nil && r.Filter.Prefix != nil {
-		filterObj = types.ObjectValueMust(map[string]attr.Type{"prefix": types.StringType}, map[string]attr.Value{
-			"prefix": types.StringValue(*r.Filter.Prefix),
-		})
-	}
-	expObj := types.ObjectNull(map[string]attr.Type{"days": types.Int64Type})
-	if r.Expiration != nil && r.Expiration.Days != nil {
-		expObj = types.ObjectValueMust(map[string]attr.Type{"days": types.Int64Type}, map[string]attr.Value{
-			"days": types.Int64Value(*r.Expiration.Days),
-		})
-	}
+	filterObj := lifecycleFilterObjectFromAPI(r.Filter)
+	expObj := lifecycleExpirationObjectFromAPI(r.Expiration)
 	abortObj := types.ObjectNull(map[string]attr.Type{"days_after_initiation": types.Int64Type})
 	if r.AbortIncompleteMultipartUpload != nil && r.AbortIncompleteMultipartUpload.DaysAfterInitiation != nil {
 		days := r.AbortIncompleteMultipartUpload.DaysAfterInitiation
@@ -392,6 +417,60 @@ func lifecycleRulesFromRaw(ctx context.Context, raw json.RawMessage, configured 
 	return optionalListFromAPI(ctx, configured, list), d
 }
 
+func lifecycleFilterToAPI(filter basetypes.ObjectValue) *garage.LifecycleFilter {
+	if filter.IsNull() {
+		return nil
+	}
+	fa := filter.Attributes()
+	f := &garage.LifecycleFilter{}
+	count := 0
+	if prefix := fa["prefix"].(basetypes.StringValue); !prefix.IsNull() {
+		p := prefix.ValueString()
+		f.Prefix = &p
+		count++
+	}
+	if gt := fa["object_size_greater_than"].(basetypes.Int64Value); !gt.IsNull() {
+		v := gt.ValueInt64()
+		f.ObjectSizeGreaterThan = &v
+		count++
+	}
+	if lt := fa["object_size_less_than"].(basetypes.Int64Value); !lt.IsNull() {
+		v := lt.ValueInt64()
+		f.ObjectSizeLessThan = &v
+		count++
+	}
+	if count > 1 {
+		return &garage.LifecycleFilter{And: f}
+	}
+	if count == 1 {
+		return f
+	}
+	return nil
+}
+
+func lifecycleExpirationToAPI(exp basetypes.ObjectValue) *garage.LifecycleExpiration {
+	if exp.IsNull() {
+		return nil
+	}
+	ea := exp.Attributes()
+	e := &garage.LifecycleExpiration{}
+	hasExp := false
+	if days := ea["days"].(basetypes.Int64Value); !days.IsNull() {
+		d := days.ValueInt64()
+		e.Days = &d
+		hasExp = true
+	}
+	if date := ea["date"].(basetypes.StringValue); !date.IsNull() {
+		v := date.ValueString()
+		e.Date = &v
+		hasExp = true
+	}
+	if !hasExp {
+		return nil
+	}
+	return e
+}
+
 func lifecycleRuleToAPI(attrs map[string]attr.Value) garage.LifecycleRule {
 	rule := garage.LifecycleRule{
 		Status: attrs["status"].(basetypes.StringValue).ValueString(),
@@ -399,20 +478,8 @@ func lifecycleRuleToAPI(attrs map[string]attr.Value) garage.LifecycleRule {
 	if id := attrs["id"].(basetypes.StringValue); !id.IsNull() && id.ValueString() != "" {
 		rule.ID = id.ValueString()
 	}
-	if filter := attrs["filter"].(basetypes.ObjectValue); !filter.IsNull() {
-		fa := filter.Attributes()
-		if prefix := fa["prefix"].(basetypes.StringValue); !prefix.IsNull() {
-			p := prefix.ValueString()
-			rule.Filter = &garage.LifecycleFilter{Prefix: &p}
-		}
-	}
-	if exp := attrs["expiration"].(basetypes.ObjectValue); !exp.IsNull() {
-		ea := exp.Attributes()
-		if days := ea["days"].(basetypes.Int64Value); !days.IsNull() {
-			d := days.ValueInt64()
-			rule.Expiration = &garage.LifecycleExpiration{Days: &d}
-		}
-	}
+	rule.Filter = lifecycleFilterToAPI(attrs["filter"].(basetypes.ObjectValue))
+	rule.Expiration = lifecycleExpirationToAPI(attrs["expiration"].(basetypes.ObjectValue))
 	if abort := attrs["abort_incomplete_multipart_upload"].(basetypes.ObjectValue); !abort.IsNull() {
 		aa := abort.Attributes()
 		if days := aa["days_after_initiation"].(basetypes.Int64Value); !days.IsNull() {
