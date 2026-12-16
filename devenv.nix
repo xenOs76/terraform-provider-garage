@@ -166,7 +166,6 @@ in {
     enable = true;
     excludes = [
       "^docs/"
-      "^\\.cursor/"
     ];
   };
 }
