@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.0 (2026-12-16)
+
+### Features
+
+- Garage Admin API `v2.6.0` support:
+  - `garage_key` resource: import existing keys via `POST /v2/ImportKey`
+    (`access_key_id` + `secret_access_key`) and recover `secret_access_key` on
+    `terraform import` via `?showSecretKey=true`
+  - `garage_bucket` resource: extended `lifecycle_rules` with
+    `filter.object_size_greater_than`, `filter.object_size_less_than`
+    (multi-criteria `And` filters), and `expiration.date`
+  - `garage_bucket` data source: direct `?globalAlias=` lookup and `?search=`
+    support
+  - `garage_key` data source: `?search=` lookup and `show_secret_key` support
+  - `garage_buckets` and `garage_keys` data sources: cursor `offset`, `limit`,
+    and `include_info` (`ListBucketsInfo` / `ListKeysInfo`)
+- Updated `BucketInfoKey` and `KeyInfoBucket` types with local alias fields
+
+### Security & Dependencies
+
+- Upgraded indirect Go modules (`golang.org/x/net`, `google.golang.org/grpc`,
+  `golang.org/x/text`, `golang.org/x/mod`, `golang.org/x/crypto`,
+  `google.golang.org/protobuf`) and `terraform-plugin-log` to resolve all
+  `govulncheck` module findings
+- Replaced direct `terraform-plugin-sdk/v2` test import with
+  `terraform-plugin-testing/helper/acctest`
+
+### CI & Dev Environment
+
+- Updated GitHub Actions CI to Go `1.27.5` and `golangci-lint` `v2.16.0`
+- Switched `devenv` to `NixOS/nixpkgs/nixos-26.11` (Go `1.27.4`, Garage `2.6.0`,
+  `golangci-lint` `v2.16.0`, OpenTofu `v1.13.11`)
+
 ## 0.1.1 (2026-08-22)
 
 ### CI
