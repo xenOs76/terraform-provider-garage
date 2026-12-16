@@ -63,9 +63,10 @@ type BucketInfo struct {
 
 // BucketInfoKey is an access key with permissions on a bucket.
 type BucketInfoKey struct {
-	AccessKeyID string        `json:"accessKeyId"`
-	Name        string        `json:"name"`
-	Permissions BucketKeyPerm `json:"permissions"`
+	AccessKeyID        string        `json:"accessKeyId"`
+	Name               string        `json:"name"`
+	Permissions        BucketKeyPerm `json:"permissions"`
+	BucketLocalAliases []string      `json:"bucketLocalAliases,omitempty"`
 }
 
 // WebsiteConfig is the website configuration returned by GetBucketInfo.
@@ -120,7 +121,21 @@ type KeyInfo struct {
 type KeyInfoBucket struct {
 	ID            string        `json:"id"`
 	GlobalAliases []string      `json:"globalAliases"`
+	LocalAliases  []string      `json:"localAliases,omitempty"`
 	Permissions   BucketKeyPerm `json:"permissions"`
+}
+
+// ImportKeyRequest is the body for POST /v2/ImportKey.
+type ImportKeyRequest struct {
+	AccessKeyID     string  `json:"accessKeyId"`
+	SecretAccessKey string  `json:"secretAccessKey"`
+	Name            *string `json:"name,omitempty"`
+}
+
+// ListOptions holds optional pagination parameters for list endpoints.
+type ListOptions struct {
+	Offset *string
+	Limit  *int64
 }
 
 // KeySummary is an item from GET /v2/ListKeys.
@@ -182,12 +197,16 @@ type LifecycleRule struct {
 
 // LifecycleFilter is a lifecycle rule filter.
 type LifecycleFilter struct {
-	Prefix *string `json:"Prefix,omitempty"`
+	Prefix                *string          `json:"Prefix,omitempty"`
+	ObjectSizeGreaterThan *int64           `json:"ObjectSizeGreaterThan,omitempty"`
+	ObjectSizeLessThan    *int64           `json:"ObjectSizeLessThan,omitempty"`
+	And                   *LifecycleFilter `json:"And,omitempty"`
 }
 
 // LifecycleExpiration is a lifecycle expiration rule.
 type LifecycleExpiration struct {
-	Days *int64 `json:"Days,omitempty"`
+	Days *int64  `json:"Days,omitempty"`
+	Date *string `json:"Date,omitempty"`
 }
 
 // LifecycleAbortIncompleteMPU aborts incomplete multipart uploads.

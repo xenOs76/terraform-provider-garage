@@ -3,12 +3,12 @@
 page_title: "garage_bucket Data Source - garage"
 subcategory: ""
 description: |-
-  Look up a Garage bucket by ID or global alias.
+  Look up a Garage bucket by ID, global alias, or search query.
 ---
 
 # garage_bucket (Data Source)
 
-Look up a Garage bucket by ID or global alias.
+Look up a Garage bucket by ID, global alias, or search query.
 
 
 
@@ -19,6 +19,7 @@ Look up a Garage bucket by ID or global alias.
 
 - `global_alias` (String) Global alias to look up.
 - `id` (String) Bucket ID.
+- `search` (String) Search pattern matching bucket ID or global alias.
 
 ### Read-Only
 

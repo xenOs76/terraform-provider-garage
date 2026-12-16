@@ -307,8 +307,8 @@ func TestLifecycleRulesToAPIFull(t *testing.T) {
 	lcListType := types.ObjectType{AttrTypes: lifecycleRuleAttrTypes}
 	rule := types.ObjectValueMust(lifecycleRuleAttrTypes, map[string]attr.Value{
 		"id": types.StringValue("1"), "status": types.StringValue("Enabled"),
-		"filter":     types.ObjectNull(map[string]attr.Type{"prefix": types.StringType}),
-		"expiration": types.ObjectNull(map[string]attr.Type{"days": types.Int64Type}),
+		"filter":     types.ObjectNull(lifecycleFilterAttrTypes),
+		"expiration": types.ObjectNull(lifecycleExpirationAttrTypes),
 		"abort_incomplete_multipart_upload": types.ObjectValueMust(
 			map[string]attr.Type{"days_after_initiation": types.Int64Type},
 			map[string]attr.Value{"days_after_initiation": types.Int64Value(7)},
@@ -412,10 +412,11 @@ func TestBuildUpdateBucketRequestLifecycleAndRouting(t *testing.T) {
 	t.Parallel()
 	lcListType := types.ObjectType{AttrTypes: lifecycleRuleAttrTypes}
 	lcRule := types.ObjectValueMust(lifecycleRuleAttrTypes, map[string]attr.Value{
-		"id": types.StringNull(), "status": types.StringValue("Enabled"),
-		"filter": types.ObjectNull(map[string]attr.Type{"prefix": types.StringType}),
-		"expiration": types.ObjectValueMust(map[string]attr.Type{"days": types.Int64Type},
-			map[string]attr.Value{"days": types.Int64Value(1)}),
+		"id":     types.StringNull(),
+		"status": types.StringValue("Enabled"),
+		"filter": types.ObjectNull(lifecycleFilterAttrTypes),
+		"expiration": types.ObjectValueMust(lifecycleExpirationAttrTypes,
+			map[string]attr.Value{"days": types.Int64Value(1), "date": types.StringNull()}),
 		"abort_incomplete_multipart_upload": types.ObjectNull(map[string]attr.Type{"days_after_initiation": types.Int64Type}),
 	})
 	rrList := types.ListValueMust(websiteRoutingRuleAttrType, []attr.Value{

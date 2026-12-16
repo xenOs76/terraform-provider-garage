@@ -78,6 +78,7 @@ Optional:
 
 Optional:
 
+- `date` (String)
 - `days` (Number)
 
 
@@ -86,6 +87,8 @@ Optional:
 
 Optional:
 
+- `object_size_greater_than` (Number)
+- `object_size_less_than` (Number)
 - `prefix` (String)
 
 
